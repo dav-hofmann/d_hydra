@@ -57,6 +57,6 @@ Averages calculated on cropped frames (e.g., 3840x1600) are artificially inflate
 ### The "Confidence Filter"
 Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than false high-saturation color.
 
-## 📝 License
+## Copyright notes
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Demo material analyzed from: https://kodi.wiki/view/Samples
