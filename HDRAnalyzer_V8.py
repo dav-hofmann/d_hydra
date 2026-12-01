@@ -133,8 +133,8 @@ def plot_from_csv(csv_path):
         
         save_img = csv_path.replace('.csv', '.png')
         plt.savefig(save_img, dpi=150)
+        plt.close(fig)
         print(_("\n[Done] Chart saved to: {}").format(save_img))
-        plt.show()
     except Exception as e:
         messagebox.showerror(_("Plot Error"), _("Failed to parse CSV: {}").format(e))
 
