@@ -187,9 +187,11 @@ def run_main():
                                         "   Cons: Slower."))
 
     try:
-        # Hide console window on Windows
-        startupinfo = subprocess.STARTUPINFO()
-        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        # Hide console window on Windows (STARTUPINFO only exists there)
+        startupinfo = None
+        if sys.platform == "win32":
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         
         # Get duration
         dur_cmd = ['ffprobe', '-v', '0', '-show_entries', 'format=duration', '-of', 'csv=p=0', v_path]
