@@ -3,25 +3,20 @@
 ZH = {
     # Plotting
     "\n[Done] Chart saved to: {}": "\n[完成] 图表已保存至: {}",
-    "Plot Error": "绘图错误",
     "Failed to parse CSV: {}": "解析 CSV 失败: {}",
 
-    # Mode selection
-    "HDR Analyzer Pro": "HDR 分析仪 Pro",
-    "Yes: Analyze a new video\nNo: Plot from an existing CSV only\nCancel: Exit":
-        "点击【是 (Yes)】：分析新视频\n"
-        "点击【否 (No)】：仅导入 CSV 绘图\n"
-        "点击【取消】：退出",
-    "Select CSV File": "选择 CSV 文件",
-    "CSV Files": "CSV 文件",
-    "Select HDR Video (4K)": "选择 HDR 视频 (4K)",
-    "Video Files": "视频文件",
-    "All Files": "所有文件",
-    "Error": "错误",
-    "A CSV file cannot be selected here! Please select a video file.": "不能选择 CSV 文件！请选择视频文件。",
+    # CLI
+    "Analyze brightness, gamut and APL of HDR (PQ) videos.": "分析 HDR (PQ) 视频的亮度、色域和 APL。",
+    "Treat input as an existing analysis CSV and only generate the chart": "将输入视为已有的分析 CSV，仅生成图表",
+    "Sampling interval: every frame (very slow), once per second, or once every 2 seconds (default: %(default)s)":
+        "采样间隔: 逐帧 (极慢)、1秒/次 或 2秒/次 (默认: %(default)s)",
+    "Analyze all 8.3 million pixels per frame instead of every other pixel (slower)":
+        "全像素分析 (830万像素/帧)，而非隔点采样 (速度较慢)",
+    "HDR video file, or CSV file with --plot-only": "HDR 视频文件，或配合 --plot-only 使用的 CSV 文件",
+    "File not found: {}": "文件不存在: {}",
+    "A CSV file can only be used with --plot-only. Please provide a video file.": "CSV 文件只能配合 --plot-only 使用！请提供视频文件。",
 
     # FFmpeg check
-    "Missing Dependency": "缺少核心依赖",
     "FFmpeg was not found!\n\n"
     "This software relies on FFmpeg for video decoding.\n"
     "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable.":
@@ -29,23 +24,6 @@ ZH = {
         "本软件依赖 FFmpeg 进行视频解码。\n"
         "请确保您已下载 FFmpeg 并将其 bin 目录添加到了系统的环境变量 (PATH) 中。",
 
-    # Analysis settings
-    "Step 1/2: Sampling Interval": "步骤 1/2: 采样间隔",
-    "1: Every frame (very slow)\n2: Once per second (recommended)\n3: Once every 2 seconds":
-        "1: 逐帧 (极慢)\n2: 1秒/次 (推荐)\n3: 2秒/次",
-    "Step 2/2: Speed Optimization": "步骤 2/2: 速度优化",
-    "Enable subsampling?\n\n"
-    "[Yes]: Read 4K, then sample every other pixel (equivalent to 1080p data volume).\n"
-    "   Pros: 4x faster, no interpolation ringing, accurate peak brightness.\n\n"
-    "[No]: Full-pixel analysis (8.3 million pixels/frame).\n"
-    "   Pros: Maximum data density.\n"
-    "   Cons: Slower.":
-        "是否启用隔点采样 (Subsampling)?\n\n"
-        "【是 (Yes)】: 读取4K后每隔1个点采一次样 (相当于1080P数据量)。\n"
-        "   优点: 速度快4倍，无插值振铃，峰值亮度精准。\n\n"
-        "【否 (No)】: 全像素分析 (830万像素/帧)。\n"
-        "   优点: 数据密度最大。\n"
-        "   缺点: 速度较慢。",
 
     # Analysis progress
     "\n>>> Starting analysis: {}": "\n>>> 开始分析: {}",
@@ -55,5 +33,4 @@ ZH = {
     "\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits":
         "\r进度: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits",
     "\n\nAnalysis complete! CSV saved.\nGenerating chart...": "\n\n分析完成！CSV 已保存。\n正在生成图表...",
-    "Runtime Error": "运行出错",
 }

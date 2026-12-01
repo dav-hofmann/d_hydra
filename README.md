@@ -15,25 +15,21 @@
     ```bash
     pip install numpy matplotlib
     ```
-    *(Tkinter is usually included with Python)*
 
 ## 📖 Usage
 
-1.  **Run the script**:
-    ```bash
-    python HDR_Analyzer_Pro_v9.py
-    ```
-2.  **Select Mode**:
-    * **Analyze New Video**: Choose a 4K HDR video file (MKV, MP4, TS).
-    * **Plot from CSV**: Select a previously generated `.csv` to re-draw charts.
-3.  **Configure Settings**:
-    * **Sampling Interval**: Choose between Frame-by-frame (Slowest), 1s/sample, or 2s/sample.
-    * **Subsampling**: 
-        * `Yes`: Fast mode (Recommended). Physical pixel skipping. No interpolation artifacts.
-        * `No`: Full pixel analysis.
-4.  **Result**: 
-    * A `.csv` file containing timestamped Nits and Gamut data.
-    * A `.png` chart visualizing the analysis.
+```bash
+python HDRAnalyzer_V8.py [--interval {frame,1,2}] [--full-pixel] VIDEO
+python HDRAnalyzer_V8.py --plot-only CSV
+```
+
+* `--interval`: Sampling interval: every frame (slowest), once per second (default), or once every 2 seconds.
+* `--full-pixel`: Analyze every pixel. By default, every other pixel is sampled (4x faster, no interpolation artifacts).
+* `--plot-only`: Re-draw the chart from a previously generated `.csv`.
+
+**Result**:
+* A `.csv` file containing timestamped Nits and Gamut data.
+* A `.png` chart visualizing the analysis.
 
 ## 📊 Output Explanation
 

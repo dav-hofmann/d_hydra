@@ -1,9 +1,10 @@
-import sys, os, csv, subprocess, traceback
+import sys, os, csv, subprocess
+import argparse
 import locale
 import shutil
-import tkinter as tk
-from tkinter import filedialog, messagebox
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from translations_zh import ZH
@@ -136,160 +137,142 @@ def plot_from_csv(csv_path):
         plt.close(fig)
         print(_("\n[Done] Chart saved to: {}").format(save_img))
     except Exception as e:
-        messagebox.showerror(_("Plot Error"), _("Failed to parse CSV: {}").format(e))
+        sys.exit(_("Failed to parse CSV: {}").format(e))
+
+# --- CLI ---
+def parse_args():
+    parser = argparse.ArgumentParser(description=_("Analyze brightness, gamut and APL of HDR (PQ) videos."))
+    parser.add_argument("--plot-only", action="store_true",
+                        help=_("Treat input as an existing analysis CSV and only generate the chart"))
+    parser.add_argument("--interval", choices=["frame", "1", "2"], default="1",
+                        help=_("Sampling interval: every frame (very slow), once per second, or once every 2 seconds (default: %(default)s)"))
+    parser.add_argument("--full-pixel", action="store_true",
+                        help=_("Analyze all 8.3 million pixels per frame instead of every other pixel (slower)"))
+    parser.add_argument("input", help=_("HDR video file, or CSV file with --plot-only"))
+
+    args = parser.parse_args()
+    if not os.path.isfile(args.input):
+        parser.error(_("File not found: {}").format(args.input))
+    if not args.plot_only and args.input.lower().endswith('.csv'):
+        parser.error(_("A CSV file can only be used with --plot-only. Please provide a video file."))
+    return args
 
 # --- Core analysis logic ---
 def run_main():
-    root = tk.Tk(); root.withdraw()
-    
-    # 1. Mode selection
-    choice = messagebox.askyesnocancel(_("HDR Analyzer Pro"),
-                                       _("Yes: Analyze a new video\nNo: Plot from an existing CSV only\nCancel: Exit"))
-    if choice is None: return 
-    
-    if choice is False: # Plot only
-        c_path = filedialog.askopenfilename(title=_("Select CSV File"), filetypes=[(_("CSV Files"), "*.csv")])
-        if c_path: 
-            plot_from_csv(c_path)
+    args = parse_args()
+
+    if args.plot_only:
+        plot_from_csv(args.input)
         return
 
-    # 2. Video analysis settings
-    v_path = filedialog.askopenfilename(title=_("Select HDR Video (4K)"),
-                                        filetypes=[(_("Video Files"), "*.mkv *.mp4 *.mov *.ts"), (_("All Files"), "*.*")])
-    if not v_path: return
-    if v_path.lower().endswith('.csv'):
-        messagebox.showerror(_("Error"), _("A CSV file cannot be selected here! Please select a video file.")); return
-    
+    v_path = args.input
+    fps_val = {"frame": "0", "1": "1", "2": "0.5"}[args.interval]
+    use_subsample = not args.full_pixel
+
     # --- FFmpeg dependency check ---
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-        messagebox.showerror(
-            _("Missing Dependency"),
-            _("FFmpeg was not found!\n\n"
-              "This software relies on FFmpeg for video decoding.\n"
-              "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable.")
-        )
-        return
+        sys.exit(_("FFmpeg was not found!\n\n"
+                   "This software relies on FFmpeg for video decoding.\n"
+                   "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable."))
 
-    from tkinter import simpledialog
+    # Hide console window on Windows (STARTUPINFO only exists there)
+    startupinfo = None
+    if sys.platform == "win32":
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    
+    # Get duration
+    dur_cmd = ['ffprobe', '-v', '0', '-show_entries', 'format=duration', '-of', 'csv=p=0', v_path]
+    total_duration = float(subprocess.check_output(dur_cmd, startupinfo=startupinfo).decode().strip())
+    
+    # Build FFmpeg command
+    filters = [f"pad=3840:2160:(ow-iw)/2:(oh-ih)/2:black"]
+    if fps_val != "0": filters.insert(0, f"fps={fps_val}")
+    
+    cmd = ['ffmpeg', '-i', v_path, '-vf', ",".join(filters), '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo)
+    
+    # 4K 10bit buffer size
+    width_4k, height_4k = 3840, 2160
+    frame_bytes = width_4k * height_4k * 3 * 2
+    
+    results = []
+    idx = 0
+    t_step = 1.0 if fps_val=="1" else (2.0 if fps_val=="0.5" else 0.0416)
 
-    # Parameter 1: sampling interval
-    sample_mode = simpledialog.askstring(_("Step 1/2: Sampling Interval"),
-                                       _("1: Every frame (very slow)\n2: Once per second (recommended)\n3: Once every 2 seconds"), initialvalue="2")
-    fps_val = {"1": "0", "2": "1", "3": "0.5"}.get(sample_mode, "1")
+    print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
+    print(_("    Mode: native 4K {}").format(_("(subsampled)") if use_subsample else _("(full pixel)")))
+    print("-" * 60)
 
-    # Parameter 2: subsampling (speed optimization)
-    use_subsample = messagebox.askyesno(_("Step 2/2: Speed Optimization"),
-                                      _("Enable subsampling?\n\n"
-                                        "[Yes]: Read 4K, then sample every other pixel (equivalent to 1080p data volume).\n"
-                                        "   Pros: 4x faster, no interpolation ringing, accurate peak brightness.\n\n"
-                                        "[No]: Full-pixel analysis (8.3 million pixels/frame).\n"
-                                        "   Pros: Maximum data density.\n"
-                                        "   Cons: Slower."))
-
-    try:
-        # Hide console window on Windows (STARTUPINFO only exists there)
-        startupinfo = None
-        if sys.platform == "win32":
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    while True:
+        data = proc.stdout.read(frame_bytes)
+        if not data: break
         
-        # Get duration
-        dur_cmd = ['ffprobe', '-v', '0', '-show_entries', 'format=duration', '-of', 'csv=p=0', v_path]
-        total_duration = float(subprocess.check_output(dur_cmd, startupinfo=startupinfo).decode().strip())
+        # 1. Read raw 4K data
+        raw = np.frombuffer(data, dtype=np.uint16).reshape((3, height_4k, width_4k))
         
-        # Build FFmpeg command
-        filters = [f"pad=3840:2160:(ow-iw)/2:(oh-ih)/2:black"]
-        if fps_val != "0": filters.insert(0, f"fps={fps_val}")
+        # 2. Sampling strategy
+        if use_subsample:
+            process_data = raw[:, ::2, ::2]
+        else:
+            process_data = raw
+
+        # 3. Normalization & PQ conversion
+        rgb = np.stack([process_data[2], process_data[0], process_data[1]], axis=-1).astype(np.float32) / 1023.0
+        lin_rgb = pq_eotf(rgb)
         
-        cmd = ['ffmpeg', '-i', v_path, '-vf', ",".join(filters), '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo)
+        # 4. Brightness calculation (full frame, denominator includes black bars)
+        nits_map = np.dot(lin_rgb, Y_COEFF) * 10000.0
+        peak = np.max(nits_map)
+        avg = np.mean(nits_map)
         
-        # 4K 10bit buffer size
-        width_4k, height_4k = 3840, 2160
-        frame_bytes = width_4k * height_4k * 3 * 2
+        # 5. Gamut calculation (two-stage noise rejection)
+        total_px = nits_map.size
         
-        results = []
-        idx = 0
-        t_step = 1.0 if fps_val=="1" else (2.0 if fps_val=="0.5" else 0.0416)
-
-        print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
-        print(_("    Mode: native 4K {}").format(_("(subsampled)") if use_subsample else _("(full pixel)")))
-        print("-" * 60)
-
-        while True:
-            data = proc.stdout.read(frame_bytes)
-            if not data: break
-            
-            # 1. Read raw 4K data
-            raw = np.frombuffer(data, dtype=np.uint16).reshape((3, height_4k, width_4k))
-            
-            # 2. Sampling strategy
-            if use_subsample:
-                process_data = raw[:, ::2, ::2]
-            else:
-                process_data = raw
-
-            # 3. Normalization & PQ conversion
-            rgb = np.stack([process_data[2], process_data[0], process_data[1]], axis=-1).astype(np.float32) / 1023.0
-            lin_rgb = pq_eotf(rgb)
-            
-            # 4. Brightness calculation (full frame, denominator includes black bars)
-            nits_map = np.dot(lin_rgb, Y_COEFF) * 10000.0
-            peak = np.max(nits_map)
-            avg = np.mean(nits_map)
-            
-            # 5. Gamut calculation (two-stage noise rejection)
-            total_px = nits_map.size
-            
-            mask_bright = nits_map >= 1.0
-            bright_lin = lin_rgb[mask_bright]
-            
-            if bright_lin.size > 0:
-                xyz = bright_lin @ M_2020_to_XYZ.T
-                
-                s = np.sum(xyz, axis=1, keepdims=True)
-                confidence_mask = s.flatten() > 0.000
-                
-                s[s == 0] = 1e-6
-                xy = xyz[:, :2] / s
-                
-                in_709 = is_in_gamut(xy, GAMUT_709)
-                in_p3 = is_in_gamut(xy, GAMUT_P3)
-                
-                valid_in_709 = np.ones(len(xy), dtype=bool)
-                valid_in_p3 = np.ones(len(xy), dtype=bool)
-                
-                valid_in_709[confidence_mask] = in_709[confidence_mask]
-                valid_in_p3[confidence_mask] = in_p3[confidence_mask]
-                
-                c709 = np.sum(valid_in_709) + (total_px - bright_lin.shape[0])
-                cp3 = np.sum(valid_in_p3 & ~valid_in_709)
-                c2020 = bright_lin.shape[0] - np.sum(valid_in_p3)
-                
-                r709, rp3, r2020 = c709/total_px, cp3/total_px, c2020/total_px
-            else:
-                r709, rp3, r2020 = 1.0, 0.0, 0.0
-
-            results.append([idx * t_step, peak, avg, r709, rp3, r2020])
-            
-            # Progress bar
-            progress = (idx * t_step) / total_duration * 100
-            sys.stdout.write(_("\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits")
-                             .format(progress=progress, time=idx * t_step, peak=peak))
-            sys.stdout.flush() 
-            idx += 1
-
-        csv_fn = v_path + ".analysis.csv"
-        with open(csv_fn, 'w', newline='') as f:
-            csv.writer(f).writerows([['Time','Peak','Avg','R709','RP3','R2020']] + results)
+        mask_bright = nits_map >= 1.0
+        bright_lin = lin_rgb[mask_bright]
         
-        print(_("\n\nAnalysis complete! CSV saved.\nGenerating chart..."))
-        plot_from_csv(csv_fn)
+        if bright_lin.size > 0:
+            xyz = bright_lin @ M_2020_to_XYZ.T
+            
+            s = np.sum(xyz, axis=1, keepdims=True)
+            confidence_mask = s.flatten() > 0.000
+            
+            s[s == 0] = 1e-6
+            xy = xyz[:, :2] / s
+            
+            in_709 = is_in_gamut(xy, GAMUT_709)
+            in_p3 = is_in_gamut(xy, GAMUT_P3)
+            
+            valid_in_709 = np.ones(len(xy), dtype=bool)
+            valid_in_p3 = np.ones(len(xy), dtype=bool)
+            
+            valid_in_709[confidence_mask] = in_709[confidence_mask]
+            valid_in_p3[confidence_mask] = in_p3[confidence_mask]
+            
+            c709 = np.sum(valid_in_709) + (total_px - bright_lin.shape[0])
+            cp3 = np.sum(valid_in_p3 & ~valid_in_709)
+            c2020 = bright_lin.shape[0] - np.sum(valid_in_p3)
+            
+            r709, rp3, r2020 = c709/total_px, cp3/total_px, c2020/total_px
+        else:
+            r709, rp3, r2020 = 1.0, 0.0, 0.0
 
-    except Exception:
-        messagebox.showerror(_("Runtime Error"), traceback.format_exc())
-    finally:
-        root.destroy()
+        results.append([idx * t_step, peak, avg, r709, rp3, r2020])
+        
+        # Progress bar
+        progress = (idx * t_step) / total_duration * 100
+        sys.stdout.write(_("\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits")
+                         .format(progress=progress, time=idx * t_step, peak=peak))
+        sys.stdout.flush() 
+        idx += 1
+
+    csv_fn = v_path + ".analysis.csv"
+    with open(csv_fn, 'w', newline='') as f:
+        csv.writer(f).writerows([['Time','Peak','Avg','R709','RP3','R2020']] + results)
+    
+    print(_("\n\nAnalysis complete! CSV saved.\nGenerating chart..."))
+    plot_from_csv(csv_fn)
 
 if __name__ == "__main__":
     run_main()
