@@ -1,5 +1,6 @@
 from translations_zh import ZH
 import matplotlib.pyplot as plt
+from matplotlib.ticker import PercentFormatter
 import sys
 import os
 import csv
@@ -99,7 +100,32 @@ def in_gamut(r, g, b, m_from_2020):
 
 
 # --- Plotting ---
+def minmax_decimate(t, series, n_buckets):
+    """Reduce samples to a min/max pair per bucket so narrow peaks and dips survive rasterization"""
+    if len(t) <= 2 * n_buckets:
+        return t, series
+
+    starts = np.linspace(0, len(t), n_buckets, endpoint=False).astype(int)
+    x = np.repeat(t[starts], 2)
+    decimated = [np.column_stack((np.minimum.reduceat(y, starts),
+                                  np.maximum.reduceat(y, starts))).ravel()
+                 for y in series]
+
+    return x, decimated
+
+
+def max_decimate(t, series, n_buckets):
+    """Reduce samples to the max per bucket, for bars drawn up from 0"""
+    if len(t) <= n_buckets:
+        return t, series
+
+    starts = np.linspace(0, len(t), n_buckets, endpoint=False).astype(int)
+
+    return t[starts], [np.maximum.reduceat(y, starts) for y in series]
+
+
 def plot_from_csv(csv_path):
+    PLOT_DPI = 150
     try:
         data = np.genfromtxt(csv_path, delimiter=',', skip_header=1)
         if data.ndim == 1:
@@ -107,20 +133,29 @@ def plot_from_csv(csv_path):
         t, peak, avg, r709, rp3, r2020 = data.T
 
         # No global sharex=True: plots 1 and 2 use time on the X axis, plot 3 uses APL percentage
-        fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(14, 13))
+        fig, (ax1, ax2, ax3) = plt.subplots(
+            3, 1, figsize=(14, 13), dpi=PLOT_DPI)
         ax2.sharex(ax1)  # Only plot 2 shares plot 1's time axis
         # Hide plot 1's tick labels for tidiness
         plt.setp(ax1.get_xticklabels(), visible=False)
-        plt.subplots_adjust(hspace=0.2)
-        fig.suptitle(
-            f"HDR Analysis: {os.path.basename(csv_path)}", fontsize=12)
+        plt.subplots_adjust(hspace=0.2, top=0.92)
+        input_name = os.path.basename(csv_path).removesuffix(".analysis.csv")
+        fig.suptitle(f"HDR Analysis: {input_name}", fontsize=12)
+
+        # One min/max pair per horizontal pixel of the time axes
+        n_buckets = max(1, int(ax1.bbox.width))
 
         # Plot 1: brightness (PQ axis)
         y_ticks = [0, 0.1, 1, 10, 50, 100, 203, 500, 1000, 4000, 10000]
-        ax1.plot(t, [pq_inverse(p) for p in peak],
-                 color='#FF8C00', lw=0.8, label='Peak (Nits)')
-        ax1.plot(t, [pq_inverse(a) for a in avg],
-                 color='#1E90FF', lw=0.8, label='Avg (Nits)')
+        x, (peak_pq, avg_pq) = minmax_decimate(
+            t, [pq_inverse(peak), pq_inverse(avg)], n_buckets)
+        ax1.fill_between(x, peak_pq, color='#D0D8F5',
+                         lw=0, label='Peak (Nits)')
+        ax1.plot(x, peak_pq, color='#4169E1', lw=0.6)
+        ax1.fill_between(x, avg_pq, color='#8C6BBF',
+                         lw=0, label='Avg (Nits)')
+        ax1.plot(x, avg_pq, color='#4B0082', lw=0.6)
+        ax1.set_xlim(t[0], t[-1])
         ax1.set_yticks([pq_inverse(y) for y in y_ticks])
         ax1.set_yticklabels(y_ticks)
         ax1.set_ylim(0, 1)
@@ -144,11 +179,16 @@ def plot_from_csv(csv_path):
                  bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 
         # Plot 2: gamut ratio
-        ax2.stackplot(t, r709, rp3, r2020, colors=['#BBBBBB', '#F4D03F', '#E74C3C'],
-                      labels=['Rec.709', 'P3 (outside 709)', 'Rec.2020 (outside P3)'])
+        x, (rp3_dec, r2020_dec) = max_decimate(t, [rp3, r2020], n_buckets)
+        ax2.vlines(x, 0, rp3_dec, color='#4CBB5A', lw=0.8,
+                   label='P3 (outside 709)')
+        ax2.vlines(x, 0, r2020_dec, color='#4169E1', lw=0.8,
+                   label='Rec.2020 (outside P3)')
         ax2.set_ylim(0, 1)
-        ax2.set_ylabel('Gamut Ratio')
+        ax2.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+        ax2.set_ylabel('Gamut coverage')
         ax2.set_xlabel('Time (s)')
+        ax2.grid(True, alpha=0.2)
         ax2.legend(loc='lower left')
 
         # --- Plot 3: APL percentage histogram (always uses PQ code values, method 2) ---
@@ -175,7 +215,7 @@ def plot_from_csv(csv_path):
                  bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 
         save_img = csv_path.replace('.csv', '.png')
-        plt.savefig(save_img, dpi=150)
+        plt.savefig(save_img, dpi=PLOT_DPI)
         plt.close(fig)
         print(_("\n[Done] Chart saved to: {}").format(save_img))
     except Exception as e:
