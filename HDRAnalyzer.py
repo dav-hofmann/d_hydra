@@ -190,8 +190,6 @@ def parse_args():
                         help=_("Treat input as an existing analysis CSV and only generate the chart"))
     parser.add_argument("--interval", choices=["1", "2"],
                         help=_("Sample once every 1 or 2 seconds instead of every frame (faster)"))
-    parser.add_argument("--subsample", action="store_true",
-                        help=_("Analyze every other pixel instead of all pixels per frame (faster)"))
     parser.add_argument("input", help=_(
         "HDR video file, or CSV file with --plot-only"))
 
@@ -249,7 +247,7 @@ def pick_worker_count(width, height):
     return max(1, min(os.cpu_count() or 1, int(budget // frame_cost)))
 
 
-def analyze_video(v_path, fps_val, use_subsample):
+def analyze_video(v_path, fps_val):
     """Return rows of [time, peak, avg, r709, rp3, r2020] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None
@@ -284,8 +282,7 @@ def analyze_video(v_path, fps_val, use_subsample):
     print("Threads: " + str(max_in_flight))
 
     print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
-    print(_("    Mode: native {}x{} {}").format(width, height, _(
-        "(subsampled)") if use_subsample else _("(full pixel)")))
+    print(_("    Mode: native {}x{}").format(width, height))
     print("-" * 60)
 
     def collect(future):
@@ -311,8 +308,7 @@ def analyze_video(v_path, fps_val, use_subsample):
 
             raw = np.frombuffer(data, dtype=np.uint16).reshape(
                 (3, height, width))
-            process_data = raw[:, ::2, ::2] if use_subsample else raw
-            pending.append(pool.submit(analyze_frame, process_data))
+            pending.append(pool.submit(analyze_frame, raw))
 
             if len(pending) >= max_in_flight:
                 collect(pending.popleft())
@@ -332,7 +328,6 @@ def run_main():
 
     v_path = args.input
     fps_val = {None: "0", "1": "1", "2": "0.5"}[args.interval]
-    use_subsample = args.subsample
 
     # --- FFmpeg dependency check ---
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
@@ -340,7 +335,7 @@ def run_main():
                    "This software relies on FFmpeg for video decoding.\n"
                    "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable."))
 
-    results = analyze_video(v_path, fps_val, use_subsample)
+    results = analyze_video(v_path, fps_val)
 
     csv_fn = v_path + ".analysis.csv"
     with open(csv_fn, 'w', newline='') as f:

@@ -11,7 +11,7 @@ sys.path.insert(0, ROOT)
 
 
 VIDEO = os.path.join(ROOT, "Jolt.mkv")
-REFERENCE = os.path.join(ROOT, "tests", "data", "jolt_frame_full_pixel.csv")
+REFERENCE = os.path.join(ROOT, "tests", "data", "jolt.analysis.csv")
 
 
 def reference_is_in_gamut(xy, vertices):
@@ -68,11 +68,10 @@ class TestAnalyzeFrame(unittest.TestCase):
 @unittest.skipUnless(os.path.isfile(VIDEO), "Jolt.mkv not present")
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg not installed")
 class TestAnalyzeJolt(unittest.TestCase):
-    def test_every_frame_full_pixel_matches_reference(self):
+    def test_every_frame_matches_reference(self):
         expected = np.genfromtxt(REFERENCE, delimiter=",", skip_header=1)
 
-        actual = np.array(analyze_video(
-            VIDEO, fps_val="0", use_subsample=False))
+        actual = np.array(analyze_video(VIDEO, fps_val="0"))
 
         self.assertEqual(actual.shape, expected.shape)
         t, peak, avg, ratios = actual[:, 0], actual[:,

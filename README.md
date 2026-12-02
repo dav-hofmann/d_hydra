@@ -1,6 +1,13 @@
 # HDR Video Analyzer 📊
 
+Based on ...
+
 **HDR Video Analyzer** is a high-performance Python tool designed to analyze brightness (Nits) and color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
+
+## Differences to HDR Video Analyzer 📊
+
+- **17x** faster for full analysis! (255s vs 15s for `Jolt.mkv`)
+- Subsampling is no longer offered because our analysis is now so fast that it has become irrelevant.
 
 ## 🛠️ Requirements
 
@@ -15,12 +22,11 @@
 # OR install dependencies as listed in requirements.txt manually
 
 # then ...
-python HDRAnalyzer.py [--interval {1,2}] [--subsample] VIDEO
+python HDRAnalyzer.py [--interval {1,2}] VIDEO
 python HDRAnalyzer.py --plot-only CSV
 ```
 
 * `--interval`: Sample only once every 1 or 2 seconds. By default, every frame is analyzed.
-* `--subsample`: Analyze only every other pixel (~4x faster). By default, every pixel is analyzed.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
 
 **Result**:

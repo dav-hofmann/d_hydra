@@ -10,8 +10,6 @@ ZH = {
     "Treat input as an existing analysis CSV and only generate the chart": "将输入视为已有的分析 CSV，仅生成图表",
     "Sample once every 1 or 2 seconds instead of every frame (faster)":
         "每 1 秒或 2 秒采样一次，而非逐帧分析 (速度更快)",
-    "Analyze every other pixel instead of all pixels per frame (faster)":
-        "隔点采样分析，而非全像素分析 (速度更快)",
     "HDR video file, or CSV file with --plot-only": "HDR 视频文件，或配合 --plot-only 使用的 CSV 文件",
     "File not found: {}": "文件不存在: {}",
     "A CSV file can only be used with --plot-only. Please provide a video file.": "CSV 文件只能配合 --plot-only 使用！请提供视频文件。",
@@ -27,9 +25,7 @@ ZH = {
 
     # Analysis progress
     "\n>>> Starting analysis: {}": "\n>>> 开始分析: {}",
-    "    Mode: native {}x{} {}": "    模式: {}x{} 原生 {}",
-    "(subsampled)": "(隔点采样)",
-    "(full pixel)": "(全像素)",
+    "    Mode: native {}x{}": "    模式: {}x{} 原生",
     "\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits":
         "\r进度: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits",
     "\n\nAnalysis complete! CSV saved.\nGenerating chart...": "\n\n分析完成！CSV 已保存。\n正在生成图表...",

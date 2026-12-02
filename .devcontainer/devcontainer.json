@@ -9,7 +9,7 @@
     {
       "type": "bind",
       "source": "${localEnv:HOME}${localEnv:USERPROFILE}/.agents",
-      "target": "/home/node/.agents"
+      "target": "/home/vscode/.agents"
     }
   ],
   "customizations": {
