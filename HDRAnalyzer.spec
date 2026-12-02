@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['HDRAnalyzer.py'],
+    ['src/HDRAnalyzer.py'],
     pathex=[],
     binaries=[],
     datas=[],

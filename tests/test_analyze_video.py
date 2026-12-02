@@ -1,13 +1,11 @@
 from HDRAnalyzer import GAMUT_709, GAMUT_P3, M_2020_to_XYZ, Y_COEFF, analyze_frame, analyze_video, pq_eotf
 import os
 import shutil
-import sys
 import unittest
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
 
 
 VIDEO = os.path.join(ROOT, "Jolt.mkv")

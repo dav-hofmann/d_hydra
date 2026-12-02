@@ -22,8 +22,8 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 # OR install dependencies as listed in requirements.txt manually
 
 # then ...
-python HDRAnalyzer.py [--interval {1,2}] VIDEO
-python HDRAnalyzer.py --plot-only CSV
+python src/HDRAnalyzer.py [--interval {1,2}] VIDEO
+python src/HDRAnalyzer.py --plot-only CSV
 ```
 
 * `--interval`: Sample only once every 1 or 2 seconds. By default, every frame is analyzed.

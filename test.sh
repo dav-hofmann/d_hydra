@@ -1,2 +1,2 @@
 #!/bin/bash
-python -m unittest discover -s tests "$@"
+PYTHONPATH=src python -m unittest discover -s tests "$@"

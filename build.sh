@@ -1,2 +1,2 @@
 #!/bin/bash
-pyinstaller --onefile --name "HDRAnalyzer" HDRAnalyzer.py
+pyinstaller --onefile --name "HDRAnalyzer" src/HDRAnalyzer.py
