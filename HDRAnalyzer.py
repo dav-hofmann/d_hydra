@@ -130,14 +130,14 @@ def plot_from_csv(csv_path):
 
         # Four brightness statistics (bottom right)
         max_cll = np.max(peak)
-        ave_cll = np.mean(peak)
+        avg_cll = np.mean(peak)
         max_fall = np.max(avg)
-        ave_fall = np.mean(avg)
+        avg_fall = np.mean(avg)
 
         stats_text = (f"MaxCLL: {max_cll:.0f} nits\n"
-                      f"AveCLL: {ave_cll:.0f} nits\n"
+                      f"AvgCLL: {avg_cll:.0f} nits\n"
                       f"MaxFALL: {max_fall:.0f} nits\n"
-                      f"AveFALL: {ave_fall:.0f} nits")
+                      f"AvgFALL: {avg_fall:.0f} nits")
 
         ax1.text(0.99, 0.04, stats_text, transform=ax1.transAxes,
                  fontsize=10, verticalalignment='bottom', horizontalalignment='right',
@@ -188,10 +188,10 @@ def parse_args():
         "Analyze brightness, gamut and APL of HDR (PQ) videos."))
     parser.add_argument("--plot-only", action="store_true",
                         help=_("Treat input as an existing analysis CSV and only generate the chart"))
-    parser.add_argument("--interval", choices=["frame", "1", "2"], default="1",
-                        help=_("Sampling interval: every frame (very slow), once per second, or once every 2 seconds (default: %(default)s)"))
-    parser.add_argument("--full-pixel", action="store_true",
-                        help=_("Analyze all 8.3 million pixels per frame instead of every other pixel (slower)"))
+    parser.add_argument("--interval", choices=["1", "2"],
+                        help=_("Sample once every 1 or 2 seconds instead of every frame (faster)"))
+    parser.add_argument("--subsample", action="store_true",
+                        help=_("Analyze every other pixel instead of all pixels per frame (faster)"))
     parser.add_argument("input", help=_(
         "HDR video file, or CSV file with --plot-only"))
 
@@ -331,8 +331,8 @@ def run_main():
         return
 
     v_path = args.input
-    fps_val = {"frame": "0", "1": "1", "2": "0.5"}[args.interval]
-    use_subsample = not args.full_pixel
+    fps_val = {None: "0", "1": "1", "2": "0.5"}[args.interval]
+    use_subsample = args.subsample
 
     # --- FFmpeg dependency check ---
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):

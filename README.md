@@ -15,12 +15,12 @@
 # OR install dependencies as listed in requirements.txt manually
 
 # then ...
-python HDRAnalyzer.py [--interval {frame,1,2}] [--full-pixel] VIDEO
+python HDRAnalyzer.py [--interval {1,2}] [--subsample] VIDEO
 python HDRAnalyzer.py --plot-only CSV
 ```
 
-* `--interval`: Sampling interval: every frame (slowest), once per second (default), or once every 2 seconds.
-* `--full-pixel`: Analyze every pixel. By default, every other pixel is sampled (4x faster, no interpolation artifacts).
+* `--interval`: Sample only once every 1 or 2 seconds. By default, every frame is analyzed.
+* `--subsample`: Analyze only every other pixel (~4x faster). By default, every pixel is analyzed.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
 
 **Result**:

@@ -8,10 +8,10 @@ ZH = {
     # CLI
     "Analyze brightness, gamut and APL of HDR (PQ) videos.": "分析 HDR (PQ) 视频的亮度、色域和 APL。",
     "Treat input as an existing analysis CSV and only generate the chart": "将输入视为已有的分析 CSV，仅生成图表",
-    "Sampling interval: every frame (very slow), once per second, or once every 2 seconds (default: %(default)s)":
-        "采样间隔: 逐帧 (极慢)、1秒/次 或 2秒/次 (默认: %(default)s)",
-    "Analyze all 8.3 million pixels per frame instead of every other pixel (slower)":
-        "全像素分析 (830万像素/帧)，而非隔点采样 (速度较慢)",
+    "Sample once every 1 or 2 seconds instead of every frame (faster)":
+        "每 1 秒或 2 秒采样一次，而非逐帧分析 (速度更快)",
+    "Analyze every other pixel instead of all pixels per frame (faster)":
+        "隔点采样分析，而非全像素分析 (速度更快)",
     "HDR video file, or CSV file with --plot-only": "HDR 视频文件，或配合 --plot-only 使用的 CSV 文件",
     "File not found: {}": "文件不存在: {}",
     "A CSV file can only be used with --plot-only. Please provide a video file.": "CSV 文件只能配合 --plot-only 使用！请提供视频文件。",
