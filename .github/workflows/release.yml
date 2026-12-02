@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04 # compatibility with older glibc
+            asset: HDRAnalyzer-linux-x64
+          - os: windows-latest
+            asset: HDRAnalyzer-windows-x64.exe
+          - os: macos-13
+            asset: HDRAnalyzer-macos-x64
+          - os: macos-latest
+            asset: HDRAnalyzer-macos-arm64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Build
+        run: uv run pyinstaller HDRAnalyzer.spec
+
+      - name: Rename artifact
+        shell: bash
+        run: |
+          src=dist/HDRAnalyzer
+          [[ "$RUNNER_OS" == "Windows" ]] && src=dist/HDRAnalyzer.exe
+          mv "$src" "dist/${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
