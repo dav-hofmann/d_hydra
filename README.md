@@ -1,9 +1,5 @@
 # HDR Video Analyzer 📊
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
-![FFmpeg](https://img.shields.io/badge/Dependency-FFmpeg-green)
-![License](https://img.shields.io/badge/license-MIT-grey)
-
 **HDR Video Analyzer** is a high-performance Python tool designed to analyze brightness (Nits) and color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
 
 
@@ -11,16 +7,17 @@
 
 * **Python 3.x**
 * **FFmpeg** (Must be installed and added to your system `PATH`).
-* Python Libraries:
-    ```bash
-    pip install numpy matplotlib psutil
-    ```
 
 ## 📖 Usage
 
 ```bash
-python HDRAnalyzer_V8.py [--interval {frame,1,2}] [--full-pixel] VIDEO
-python HDRAnalyzer_V8.py --plot-only CSV
+# In a devcontainer or venv that you've activated:
+./install_deps.sh
+# OR install dependencies as listed in requirements.txt manually
+
+# then ...
+python HDRAnalyzer.py [--interval {frame,1,2}] [--full-pixel] VIDEO
+python HDRAnalyzer.py --plot-only CSV
 ```
 
 * `--interval`: Sampling interval: every frame (slowest), once per second (default), or once every 2 seconds.

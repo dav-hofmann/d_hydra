@@ -1,3 +1,4 @@
+from HDRAnalyzer import GAMUT_709, GAMUT_P3, M_2020_to_XYZ, Y_COEFF, analyze_frame, analyze_video, pq_eotf
 import os
 import shutil
 import sys
@@ -8,7 +9,6 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from HDRAnalyzer_V8 import GAMUT_709, GAMUT_P3, M_2020_to_XYZ, Y_COEFF, analyze_frame, analyze_video, pq_eotf
 
 VIDEO = os.path.join(ROOT, "Jolt.mkv")
 REFERENCE = os.path.join(ROOT, "tests", "data", "jolt_frame_full_pixel.csv")
@@ -17,15 +17,19 @@ REFERENCE = os.path.join(ROOT, "tests", "data", "jolt_frame_full_pixel.csv")
 def reference_is_in_gamut(xy, vertices):
     a, b, c = vertices
     v0, v1, v2 = c - a, b - a, xy - a
-    inv_denom = 1.0 / (np.dot(v0, v0) * np.dot(v1, v1) - np.dot(v0, v1) * np.dot(v0, v1))
-    u = (np.dot(v1, v1) * np.sum(v2 * v0, axis=1) - np.dot(v0, v1) * np.sum(v2 * v1, axis=1)) * inv_denom
-    v = (np.dot(v0, v0) * np.sum(v2 * v1, axis=1) - np.dot(v0, v1) * np.sum(v2 * v0, axis=1)) * inv_denom
+    inv_denom = 1.0 / (np.dot(v0, v0) * np.dot(v1, v1) -
+                       np.dot(v0, v1) * np.dot(v0, v1))
+    u = (np.dot(v1, v1) * np.sum(v2 * v0, axis=1) -
+         np.dot(v0, v1) * np.sum(v2 * v1, axis=1)) * inv_denom
+    v = (np.dot(v0, v0) * np.sum(v2 * v1, axis=1) -
+         np.dot(v0, v1) * np.sum(v2 * v0, axis=1)) * inv_denom
     return (u >= 0) & (v >= 0) & (u + v <= 1)
 
 
 def reference_analyze_frame(planes):
     """Original (pre-optimization) per-frame analysis"""
-    rgb = np.stack([planes[2], planes[0], planes[1]], axis=-1).astype(np.float32) / 1023.0
+    rgb = np.stack([planes[2], planes[0], planes[1]],
+                   axis=-1).astype(np.float32) / 1023.0
     lin_rgb = pq_eotf(rgb)
 
     nits_map = np.dot(lin_rgb, Y_COEFF) * 10000.0
@@ -67,11 +71,14 @@ class TestAnalyzeJolt(unittest.TestCase):
     def test_every_frame_full_pixel_matches_reference(self):
         expected = np.genfromtxt(REFERENCE, delimiter=",", skip_header=1)
 
-        actual = np.array(analyze_video(VIDEO, fps_val="0", use_subsample=False))
+        actual = np.array(analyze_video(
+            VIDEO, fps_val="0", use_subsample=False))
 
         self.assertEqual(actual.shape, expected.shape)
-        t, peak, avg, ratios = actual[:, 0], actual[:, 1], actual[:, 2], actual[:, 3:]
-        e_t, e_peak, e_avg, e_ratios = expected[:, 0], expected[:, 1], expected[:, 2], expected[:, 3:]
+        t, peak, avg, ratios = actual[:, 0], actual[:,
+                                                    1], actual[:, 2], actual[:, 3:]
+        e_t, e_peak, e_avg, e_ratios = expected[:,
+                                                0], expected[:, 1], expected[:, 2], expected[:, 3:]
 
         np.testing.assert_allclose(t, e_t, atol=1e-9)
         np.testing.assert_allclose(peak, e_peak, rtol=1e-4)
