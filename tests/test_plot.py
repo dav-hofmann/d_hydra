@@ -1,4 +1,4 @@
-from HDRAnalyzer import max_decimate, minmax_decimate
+from plot import max_decimate, minmax_decimate
 import unittest
 
 import numpy as np
