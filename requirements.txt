@@ -2,3 +2,4 @@ matplotlib
 numba
 numpy
 psutil
+pyinstaller

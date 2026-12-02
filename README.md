@@ -1,6 +1,6 @@
-# HDR Video Analyzer 📊
+# David's HDR Video Analyzer 📊
 
-Based on ...
+Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 **HDR Video Analyzer** is a high-performance Python tool designed to analyze brightness (Nits) and color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
 
