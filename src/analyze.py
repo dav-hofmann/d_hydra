@@ -110,11 +110,21 @@ def analyze_video(v_path, per_second=False):
         startupinfo = subprocess.STARTUPINFO()
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
 
+    # PyInstaller points LD_LIBRARY_PATH at its bundled libs, which breaks system ffmpeg/ffprobe
+    env = None
+    if getattr(sys, 'frozen', False) and 'LD_LIBRARY_PATH' in os.environ:
+        env = os.environ.copy()
+        orig = env.pop('LD_LIBRARY_PATH_ORIG', None)
+        if orig is None:
+            env.pop('LD_LIBRARY_PATH')
+        else:
+            env['LD_LIBRARY_PATH'] = orig
+
     # Get duration, resolution and frame rate
     probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0',
                  '-show_entries', 'stream=width,height,avg_frame_rate:format=duration', '-of', 'json', v_path]
     probe = json.loads(subprocess.check_output(
-        probe_cmd, startupinfo=startupinfo))
+        probe_cmd, startupinfo=startupinfo, env=env))
     total_duration = float(probe['format']['duration'])
     stream = probe['streams'][0]
     width, height = stream['width'], stream['height']
@@ -156,7 +166,7 @@ def analyze_video(v_path, per_second=False):
     # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read.
     # In-flight frames are bounded by available RAM because each one holds its raw buffer.
     pending = deque()
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo) as proc, \
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo, env=env) as proc, \
             ThreadPoolExecutor(max_workers=max_in_flight) as pool:
         while True:
             data = proc.stdout.read(frame_bytes)
