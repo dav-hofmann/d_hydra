@@ -13,7 +13,7 @@
 * **FFmpeg** (Must be installed and added to your system `PATH`).
 * Python Libraries:
     ```bash
-    pip install numpy matplotlib
+    pip install numpy matplotlib psutil
     ```
 
 ## 📖 Usage
@@ -52,6 +52,24 @@ Cropping is irrelevant. Content should only be analyzed in its native aspect rat
 
 ### The "Confidence Filter"
 Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than false high-saturation color.
+
+## Dev notes
+
+Things become very inefficient after 4 threads, so we limit to that.
+
+```
+2 threads
+45.65s user 12.64s system 193% cpu 30.096 total
+
+3 threads
+53.89s user 14.88s system 283% cpu 24.296 total
+
+4 threads
+65.84s user 16.12s system 370% cpu 22.129 total
+
+32 threads
+110.46s user 27.08s system 640% cpu 21.489 total
+```
 
 ## Copyright notes
 

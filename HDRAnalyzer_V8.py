@@ -6,6 +6,7 @@ import shutil
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
+import psutil
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -197,6 +198,21 @@ def analyze_frame(planes):
     
     return peak, avg, c709/total_px, cp3/total_px, c2020/total_px
 
+# Measured peak of analyze_frame is ~45 bytes per analyzed pixel; rounded up for headroom
+BYTES_PER_ANALYZED_PX = 48
+RAM_BUDGET_FRACTION = 0.75
+MAX_WORKERS = 4
+def pick_worker_count(width, height, use_subsample):
+    """Number of frames to analyze concurrently, bounded by available RAM and CPU count"""
+    raw_bytes = width * height * 3 * 2
+    analyzed_px = ((height + 1) // 2) * ((width + 1) // 2) if use_subsample else width * height
+    frame_cost = raw_bytes + analyzed_px * BYTES_PER_ANALYZED_PX
+
+    budget = psutil.virtual_memory().available * RAM_BUDGET_FRACTION
+
+    # Scale between 1 and MAX_WORKERS, based on how many frames can fit in the RAM budget
+    return max(1, min(MAX_WORKERS, int(budget // frame_cost)))
+
 def analyze_video(v_path, fps_val, use_subsample):
     """Return rows of [time, peak, avg, r709, rp3, r2020] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
@@ -225,6 +241,8 @@ def analyze_video(v_path, fps_val, use_subsample):
     results = []
     t_step = 1.0 if fps_val=="1" else (2.0 if fps_val=="0.5" else 0.0416)
 
+    max_in_flight = pick_worker_count(width, height, use_subsample)
+
     print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
     print(_("    Mode: native {}x{} {}").format(width, height, _("(subsampled)") if use_subsample else _("(full pixel)")))
     print("-" * 60)
@@ -241,8 +259,7 @@ def analyze_video(v_path, fps_val, use_subsample):
         sys.stdout.flush()
 
     # Frames are analyzed in worker threads (NumPy releases the GIL) while the next ones are read.
-    # In-flight frames are bounded because each one holds a few hundred MB of intermediates.
-    max_in_flight = min(4, os.cpu_count() or 1)
+    # In-flight frames are bounded by available RAM because each one holds sizable intermediates.
     pending = deque()
     with ThreadPoolExecutor(max_workers=max_in_flight) as pool:
         while True:
