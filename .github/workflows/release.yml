@@ -18,8 +18,8 @@ jobs:
             asset: d_hydra-linux_x64
           - os: windows-latest
             asset: d_hydra-windows_x64.exe
-          - os: macos-13
-            asset: d_hydra-macos_x64
+          # - os: macos-13 # No runner available in 1h20m+
+          #   asset: d_hydra-macos_x64
           - os: macos-latest
             asset: d_hydra-macos_arm64
     runs-on: ${{ matrix.os }}
