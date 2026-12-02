@@ -2,7 +2,7 @@
 
 Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
-**d_hydra** is a high-performance Python tool designed to analyze brightness (Nits) and color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
+**d_hydra** is a high-performance Python tool designed to analyze brightness (nits), color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
 
 ## Differences to HDR Video Analyzer 📊
 
@@ -18,14 +18,17 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 ## 📖 Usage
 
-Download release builds or run from source.
+### 🛠️ Requirements
+
+* **ffmpeg/ffprobe** (Must be installed and added to your system `PATH`).
+
+Download release builds or... run from source:
 
 ### Running from source
 
-#### 🛠️ Requirements
+#### 🛠️ Further requirements
 
-* **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies as needed)
-* **ffmpeg/ffprobe** (Must be installed and added to your system `PATH`).
+* **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies automatically)
 
 ```bash
 uv run src/d_hydra.py [--per-second] VIDEO
@@ -42,6 +45,10 @@ uv run src/d_hydra.py --plot-only CSV
 **Result**:
 * A `.csv` file containing timestamped Nits and Gamut data.
 * A `.png` chart visualizing the analysis.
+
+## Development
+
+- Download [Jolt.mkv](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI) (Try https://kodi.wiki/view/Samples if the link is broken) into the root directory for running tests or working with the committed reference analysis.
 
 ## ⚙️ Technical Details
 
@@ -67,7 +74,3 @@ Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn
 32 threads
 82.08s user 18.89s system 673% cpu 14.996 total
 ```
-
-## Copyright notes
-
-Demo material from: https://kodi.wiki/view/Samples
