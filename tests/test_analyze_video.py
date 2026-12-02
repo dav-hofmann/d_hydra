@@ -63,10 +63,11 @@ class TestAnalyzeFrame(unittest.TestCase):
         np.testing.assert_allclose(sum(ratios), 1.0, atol=1e-9)
 
 
-@unittest.skipUnless(os.path.isfile(VIDEO), "Jolt.mkv not present")
-@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg not installed")
 class TestAnalyzeJolt(unittest.TestCase):
     def test_every_frame_matches_reference(self):
+        self.assertTrue(os.path.isfile(VIDEO), "Jolt.mkv not present")
+        self.assertTrue(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg not installed")
+
         expected = np.genfromtxt(REFERENCE, delimiter=",", skip_header=1)
 
         actual = np.array(analyze_video(VIDEO))
