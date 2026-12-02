@@ -236,7 +236,6 @@ def analyze_video(v_path, fps_val, use_subsample):
     
     cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, '-vf', ','.join(filters),
            '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo)
     
     # 10bit buffer size
     frame_bytes = width * height * 3 * 2
@@ -264,7 +263,8 @@ def analyze_video(v_path, fps_val, use_subsample):
     # Frames are analyzed in worker threads (NumPy releases the GIL) while the next ones are read.
     # In-flight frames are bounded by available RAM because each one holds sizable intermediates.
     pending = deque()
-    with ThreadPoolExecutor(max_workers=max_in_flight) as pool:
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo) as proc, \
+            ThreadPoolExecutor(max_workers=max_in_flight) as pool:
         while True:
             data = proc.stdout.read(frame_bytes)
             if not data: break
