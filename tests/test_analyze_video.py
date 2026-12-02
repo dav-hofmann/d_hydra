@@ -69,7 +69,7 @@ class TestAnalyzeJolt(unittest.TestCase):
     def test_every_frame_matches_reference(self):
         expected = np.genfromtxt(REFERENCE, delimiter=",", skip_header=1)
 
-        actual = np.array(analyze_video(VIDEO, fps_val="0"))
+        actual = np.array(analyze_video(VIDEO))
 
         self.assertEqual(actual.shape, expected.shape)
         t, peak, avg, ratios = actual[:, 0], actual[:,

@@ -145,7 +145,7 @@ def plot_from_csv(csv_path):
         # One min/max pair per horizontal pixel of the time axes
         n_buckets = max(1, int(ax1.bbox.width))
 
-        # Interval sampling uses steps of >= 1s, so row indices are only frame numbers when every frame was analyzed
+        # Per-second sampling uses steps of 1s, so row indices are only frame numbers when every frame was analyzed
         every_frame = len(t) < 2 or t[1] - t[0] < 1.0
 
         # Plot 1: brightness (PQ axis)
@@ -231,8 +231,8 @@ def parse_args():
         "Analyze brightness, gamut and APL of HDR (PQ) videos."))
     parser.add_argument("--plot-only", action="store_true",
                         help=_("Treat input as an existing analysis CSV and only generate the chart"))
-    parser.add_argument("--interval", choices=["1", "2"],
-                        help=_("Sample once every 1 or 2 seconds instead of every frame (faster)"))
+    parser.add_argument("--per-second", action="store_true",
+                        help=_("Sample once per second instead of every frame (faster)"))
     parser.add_argument("input", help=_(
         "HDR video file, or CSV file with --plot-only"))
 
@@ -290,7 +290,7 @@ def pick_worker_count(width, height):
     return max(1, min(os.cpu_count() or 1, int(budget // frame_cost)))
 
 
-def analyze_video(v_path, fps_val):
+def analyze_video(v_path, per_second=False):
     """Return rows of [time, peak, avg, r709, rp3, r2020] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None
@@ -309,8 +309,8 @@ def analyze_video(v_path, fps_val):
     # Build FFmpeg command
     # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags
     filters = ['scale=in_color_matrix=bt2020:in_range=limited']
-    if fps_val != "0":
-        filters.insert(0, f"fps={fps_val}")
+    if per_second:
+        filters.insert(0, "fps=1")
 
     cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, '-vf', ','.join(filters),
            '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
@@ -319,7 +319,7 @@ def analyze_video(v_path, fps_val):
     frame_bytes = width * height * 3 * 2
 
     results = []
-    t_step = 1.0 if fps_val == "1" else (2.0 if fps_val == "0.5" else 0.0416)
+    t_step = 1.0 if per_second else 0.0416
 
     max_in_flight = pick_worker_count(width, height)
     print("Threads: " + str(max_in_flight))
@@ -370,7 +370,6 @@ def run_main():
         return
 
     v_path = args.input
-    fps_val = {None: "0", "1": "1", "2": "0.5"}[args.interval]
 
     # --- FFmpeg dependency check ---
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
@@ -378,7 +377,7 @@ def run_main():
                    "This software relies on FFmpeg for video decoding.\n"
                    "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable."))
 
-    results = analyze_video(v_path, fps_val)
+    results = analyze_video(v_path, args.per_second)
 
     csv_fn = v_path + ".analysis.csv"
     with open(csv_fn, 'w', newline='') as f:

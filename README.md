@@ -8,6 +8,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 - **17x** faster for full analysis! (255s vs 15s for `Jolt.mkv`)
 - Subsampling is no longer offered because our analysis is now so fast that it has become irrelevant.
+- Time-wise stepping is now only "by frame" (default) or "by second", since analyzing only every two seconds took just as long. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
 
 ## 🛠️ Requirements
 
@@ -17,11 +18,11 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 ## 📖 Usage
 
 ```bash
-uv run src/HDRAnalyzer.py [--interval {1,2}] VIDEO
+uv run src/HDRAnalyzer.py [--per-second] VIDEO
 uv run src/HDRAnalyzer.py --plot-only CSV
 ```
 
-* `--interval`: Sample only once every 1 or 2 seconds. By default, every frame is analyzed.
+* `--per-second`: Sample only once per second. By default, every frame is analyzed.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
 
 **Result**:
