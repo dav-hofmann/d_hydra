@@ -15,13 +15,13 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04 # compatibility with older glibc
-            asset: HDRAnalyzer-linux-x64
+            asset: d_hydra-linux_x64
           - os: windows-latest
-            asset: HDRAnalyzer-windows-x64.exe
+            asset: d_hydra-windows_x64.exe
           - os: macos-13
-            asset: HDRAnalyzer-macos-x64
+            asset: d_hydra-macos_x64
           - os: macos-latest
-            asset: HDRAnalyzer-macos-arm64
+            asset: d_hydra-macos_arm64
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -35,13 +35,13 @@ jobs:
         run: uv sync --locked
 
       - name: Build
-        run: uv run pyinstaller HDRAnalyzer.spec
+        run: uv run pyinstaller d_hydra.spec
 
       - name: Rename artifact
         shell: bash
         run: |
-          src=dist/HDRAnalyzer
-          [[ "$RUNNER_OS" == "Windows" ]] && src=dist/HDRAnalyzer.exe
+          src=dist/d_hydra
+          [[ "$RUNNER_OS" == "Windows" ]] && src=dist/d_hydra.exe
           mv "$src" "dist/${{ matrix.asset }}"
 
       - uses: actions/upload-artifact@v7

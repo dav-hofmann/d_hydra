@@ -1,2 +1,2 @@
 #!/bin/bash
-uv run python src/HDRAnalyzer.py "$@"
+uv run python src/d_hydra.py "$@"

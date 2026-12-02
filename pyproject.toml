@@ -1,5 +1,5 @@
 [project]
-name = "hdr-video-analyzer"
+name = "d_hydra"
 version = "0.1.0"
 description = "Analyze brightness, gamut and APL of HDR (PQ) videos."
 readme = "README.md"

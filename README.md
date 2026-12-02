@@ -1,8 +1,8 @@
-# David's HDR Video Analyzer 📊
+# d_hydra 📊
 
 Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
-**HDR Video Analyzer** is a high-performance Python tool designed to analyze brightness (Nits) and color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
+**d_hydra** is a high-performance Python tool designed to analyze brightness (Nits) and color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
 
 ## Differences to HDR Video Analyzer 📊
 
@@ -28,8 +28,8 @@ Download release builds or run from source.
 * **ffmpeg/ffprobe** (Must be installed and added to your system `PATH`).
 
 ```bash
-uv run src/HDRAnalyzer.py [--per-second] VIDEO
-uv run src/HDRAnalyzer.py --plot-only CSV
+uv run src/d_hydra.py [--per-second] VIDEO
+uv run src/d_hydra.py --plot-only CSV
 
 # OR - if you're on Linux
 ./run.sh [--per-second] VIDEO

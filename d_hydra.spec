@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['src/HDRAnalyzer.py'],
+    ['src/d_hydra.py'],
     pathex=[],
     binaries=[],
     datas=[],
@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='HDRAnalyzer',
+    name='d_hydra',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
