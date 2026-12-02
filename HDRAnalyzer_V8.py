@@ -229,9 +229,12 @@ def analyze_video(v_path, fps_val, use_subsample):
     width, height = probe['streams'][0]['width'], probe['streams'][0]['height']
     
     # Build FFmpeg command
-    filters = ['-vf', f"fps={fps_val}"] if fps_val != "0" else []
+    # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags
+    filters = ['scale=in_color_matrix=bt2020:in_range=limited']
+    if fps_val != "0":
+        filters.insert(0, f"fps={fps_val}")
     
-    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, *filters,
+    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, '-vf', ','.join(filters),
            '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo)
     
