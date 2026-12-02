@@ -1,4 +1,4 @@
-from HDRAnalyzer import GAMUT_709, GAMUT_P3, M_2020_to_XYZ, Y_COEFF, analyze_frame, analyze_video, pq_eotf
+from analyze import GAMUT_709, GAMUT_P3, M_2020_to_XYZ, Y_COEFF, analyze_frame, analyze_video, pq_eotf
 import os
 import shutil
 import unittest

@@ -8,6 +8,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 - **17x** faster for full analysis! (255s vs 15s for `Jolt.mkv`)
 - English texts! (I kept Chinese though. But it was updated by AI where I made...)
+- No padding to 16:9, as that would distort results.
 - Subsampling is no longer offered because our analysis is now so fast that it has become irrelevant.
 - Time-wise stepping is now only "by frame" (default) or "by second", since analyzing only every two seconds took just as long. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
 
@@ -15,16 +16,24 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 - Time-wise sampling bug - fixed 0.0416s was used, which is about 0.16% shorter than 1/24, so a 2-hour 24 fps video ends up about 11.5s short. (We now based things on `avg_frame_rate` with `ffprobe`.)
 
-## 🛠️ Requirements
+## 📖 Usage
+
+Download release builds or run from source.
+
+### Running from source
+
+#### 🛠️ Requirements
 
 * **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies as needed)
-* **FFmpeg** (Must be installed and added to your system `PATH`).
-
-## 📖 Usage
+* **ffmpeg/ffprobe** (Must be installed and added to your system `PATH`).
 
 ```bash
 uv run src/HDRAnalyzer.py [--per-second] VIDEO
 uv run src/HDRAnalyzer.py --plot-only CSV
+
+# OR - if you're on Linux
+./run.sh [--per-second] VIDEO
+./run.sh --plot-only CSV
 ```
 
 * `--per-second`: Sample only once per second. By default, every frame is analyzed.
@@ -34,24 +43,7 @@ uv run src/HDRAnalyzer.py --plot-only CSV
 * A `.csv` file containing timestamped Nits and Gamut data.
 * A `.png` chart visualizing the analysis.
 
-## 📊 Output Explanation
-
-The tool generates a CSV and a Chart with two sections:
-
-1.  **Brightness (Top Chart)**:
-    * **Peak Nits**: The maximum brightness of the brightest pixel in the frame (or sampled area).
-    * **Avg Nits**: The average brightness of the frame.
-    * *Axis is plotted in PQ space but labeled in Nits.*
-
-2.  **Gamut Ratio (Bottom Chart)**:
-    * **Rec.709 / Dark**: Pixels that are either dark (< 1.0 nits), low confidence, or within the standard Rec.709 triangle.
-    * **P3**: Pixels that exceed Rec.709 but fall within DCI-P3.
-    * **Rec.2020**: Pixels that exceed DCI-P3 boundaries.
-
 ## ⚙️ Technical Details
-
-### Why NOT "Pad to 16:9"?
-Cropping is irrelevant. Content should only be analyzed in its native aspect ratio.
 
 ### The "Confidence Filter"
 Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than false high-saturation color.
@@ -78,4 +70,4 @@ Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn
 
 ## Copyright notes
 
-Demo material analyzed from: https://kodi.wiki/view/Samples
+Demo material from: https://kodi.wiki/view/Samples
