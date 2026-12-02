@@ -1,2 +1,2 @@
 #!/bin/bash
-pyinstaller --onefile --name "HDRAnalyzer" src/HDRAnalyzer.py
+uv run pyinstaller --onefile --name "HDRAnalyzer" src/HDRAnalyzer.py

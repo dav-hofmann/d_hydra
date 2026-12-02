@@ -3,8 +3,10 @@
   "features": {
     "ghcr.io/devcontainers-extra/features/apt-get-packages:1": {
       "packages": "ffmpeg"
-    }
+    },
+    "ghcr.io/va-h/devcontainers-features/uv:1": {}
   },
+  "postCreateCommand": "uv sync",
   "mounts": [
     {
       "type": "bind",
@@ -15,7 +17,8 @@
   "customizations": {
     "vscode": {
       "settings": {
-        "terminal.integrated.defaultProfile.linux": "zsh"
+        "terminal.integrated.defaultProfile.linux": "zsh",
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
       },
       "extensions": [
         "eamodio.gitlens"

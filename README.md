@@ -11,19 +11,14 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 ## 🛠️ Requirements
 
-* **Python 3.x**
+* **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies as needed)
 * **FFmpeg** (Must be installed and added to your system `PATH`).
 
 ## 📖 Usage
 
 ```bash
-# In a devcontainer or venv that you've activated:
-./install_deps.sh
-# OR install dependencies as listed in requirements.txt manually
-
-# then ...
-python src/HDRAnalyzer.py [--interval {1,2}] VIDEO
-python src/HDRAnalyzer.py --plot-only CSV
+uv run src/HDRAnalyzer.py [--interval {1,2}] VIDEO
+uv run src/HDRAnalyzer.py --plot-only CSV
 ```
 
 * `--interval`: Sample only once every 1 or 2 seconds. By default, every frame is analyzed.
