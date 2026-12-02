@@ -31,10 +31,22 @@ M_2020_to_XYZ = np.array([
 ])
 # Rec.2020 luminance coefficients
 Y_COEFF = np.array([0.262700, 0.677998, 0.059302])
+Y_R, Y_G, Y_B = Y_COEFF.astype(np.float32)
 
 # Gamut primaries (CIE xy)
 GAMUT_709 = np.array([[0.64, 0.33], [0.30, 0.60], [0.15, 0.06]])
 GAMUT_P3  = np.array([[0.68, 0.32], [0.265, 0.69], [0.15, 0.06]])
+D65 = (0.3127, 0.3290)
+
+def rgb_to_xyz_matrix(primaries, white=D65):
+    """Build the linear RGB to XYZ matrix from xy primaries and white point"""
+    xyz = np.array([[x / y, 1.0, (1 - x - y) / y] for x, y in primaries]).T
+    w = np.array([white[0] / white[1], 1.0, (1 - white[0] - white[1]) / white[1]])
+    return xyz * np.linalg.solve(xyz, w)
+
+# A color lies inside a gamut's xy triangle iff all its components are >= 0 in that RGB space
+M_2020_to_709 = (np.linalg.inv(rgb_to_xyz_matrix(GAMUT_709)) @ M_2020_to_XYZ).astype(np.float32)
+M_2020_to_P3 = (np.linalg.inv(rgb_to_xyz_matrix(GAMUT_P3)) @ M_2020_to_XYZ).astype(np.float32)
 
 # PQ EOTF Constants (ST 2084)
 m1, m2 = 2610./16384., 2523./4096.*128.
@@ -47,20 +59,18 @@ def pq_eotf(norm_val):
     den = c2 - c3 * val
     return np.power(num / den, 1.0/m1)
 
+# Nits for every 10-bit PQ code value
+PQ_LUT_NITS = (pq_eotf(np.arange(1024) / 1023.0) * 10000.0).astype(np.float32)
+
 def pq_inverse(nits):
     """Convert nits to a PQ signal value (only used for plot axes)"""
     y = np.clip(nits / 10000.0, 1e-10, 1.0)
     v = np.power(y, m1)
     return np.power((c1 + c2 * v) / (1 + c3 * v), m2)
 
-def is_in_gamut(xy, vertices):
-    """Check whether xy coordinates lie inside the given gamut triangle (barycentric method)"""
-    a, b, c = vertices
-    v0, v1, v2 = c - a, b - a, xy - a
-    invDenom = 1.0 / (np.dot(v0, v0) * np.dot(v1, v1) - np.dot(v0, v1) * np.dot(v0, v1))
-    u = (np.dot(v1, v1) * np.sum(v2 * v0, axis=1) - np.dot(v0, v1) * np.sum(v2 * v1, axis=1)) * invDenom
-    v = (np.dot(v0, v0) * np.sum(v2 * v1, axis=1) - np.dot(v0, v1) * np.sum(v2 * v0, axis=1)) * invDenom
-    return (u >= 0) & (v >= 0) & (u + v <= 1)
+def in_gamut(rgb, m_from_2020):
+    """Check whether Rec.2020 linear RGB rows lie inside the target gamut"""
+    return np.all(rgb @ m_from_2020.T >= 0, axis=1)
 
 # --- Plotting ---
 def plot_from_csv(csv_path):
@@ -158,23 +168,8 @@ def parse_args():
     return args
 
 # --- Core analysis logic ---
-def run_main():
-    args = parse_args()
-
-    if args.plot_only:
-        plot_from_csv(args.input)
-        return
-
-    v_path = args.input
-    fps_val = {"frame": "0", "1": "1", "2": "0.5"}[args.interval]
-    use_subsample = not args.full_pixel
-
-    # --- FFmpeg dependency check ---
-    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-        sys.exit(_("FFmpeg was not found!\n\n"
-                   "This software relies on FFmpeg for video decoding.\n"
-                   "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable."))
-
+def analyze_video(v_path, fps_val, use_subsample):
+    """Return rows of [time, peak, avg, r709, rp3, r2020] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None
     if sys.platform == "win32":
@@ -217,46 +212,29 @@ def run_main():
         else:
             process_data = raw
 
-        # 3. Normalization & PQ conversion
-        rgb = np.stack([process_data[2], process_data[0], process_data[1]], axis=-1).astype(np.float32) / 1023.0
-        lin_rgb = pq_eotf(rgb)
+        # 3. PQ conversion via lookup table (gbrp plane order: G, B, R)
+        g, b, r = (PQ_LUT_NITS[plane] for plane in process_data)
         
         # 4. Brightness calculation (full frame, denominator includes black bars)
-        nits_map = np.dot(lin_rgb, Y_COEFF) * 10000.0
-        peak = np.max(nits_map)
-        avg = np.mean(nits_map)
+        nits_map = Y_R * r + Y_G * g + Y_B * b
+        peak = float(np.max(nits_map))
+        avg = float(np.mean(nits_map, dtype=np.float64))
         
-        # 5. Gamut calculation (two-stage noise rejection)
+        # 5. Gamut calculation (pixels below 1 nit count as Rec.709)
         total_px = nits_map.size
         
         mask_bright = nits_map >= 1.0
-        bright_lin = lin_rgb[mask_bright]
+        bright_rgb = np.stack([r[mask_bright], g[mask_bright], b[mask_bright]], axis=-1)
+        n_bright = len(bright_rgb)
         
-        if bright_lin.size > 0:
-            xyz = bright_lin @ M_2020_to_XYZ.T
-            
-            s = np.sum(xyz, axis=1, keepdims=True)
-            confidence_mask = s.flatten() > 0.000
-            
-            s[s == 0] = 1e-6
-            xy = xyz[:, :2] / s
-            
-            in_709 = is_in_gamut(xy, GAMUT_709)
-            in_p3 = is_in_gamut(xy, GAMUT_P3)
-            
-            valid_in_709 = np.ones(len(xy), dtype=bool)
-            valid_in_p3 = np.ones(len(xy), dtype=bool)
-            
-            valid_in_709[confidence_mask] = in_709[confidence_mask]
-            valid_in_p3[confidence_mask] = in_p3[confidence_mask]
-            
-            c709 = np.sum(valid_in_709) + (total_px - bright_lin.shape[0])
-            cp3 = np.sum(valid_in_p3 & ~valid_in_709)
-            c2020 = bright_lin.shape[0] - np.sum(valid_in_p3)
-            
-            r709, rp3, r2020 = c709/total_px, cp3/total_px, c2020/total_px
-        else:
-            r709, rp3, r2020 = 1.0, 0.0, 0.0
+        in_709 = in_gamut(bright_rgb, M_2020_to_709)
+        in_p3 = in_gamut(bright_rgb, M_2020_to_P3)
+        
+        c709 = np.count_nonzero(in_709) + (total_px - n_bright)
+        cp3 = np.count_nonzero(in_p3 & ~in_709)
+        c2020 = n_bright - np.count_nonzero(in_p3)
+        
+        r709, rp3, r2020 = c709/total_px, cp3/total_px, c2020/total_px
 
         results.append([idx * t_step, peak, avg, r709, rp3, r2020])
         
@@ -266,6 +244,27 @@ def run_main():
                          .format(progress=progress, time=idx * t_step, peak=peak))
         sys.stdout.flush() 
         idx += 1
+
+    return results
+
+def run_main():
+    args = parse_args()
+
+    if args.plot_only:
+        plot_from_csv(args.input)
+        return
+
+    v_path = args.input
+    fps_val = {"frame": "0", "1": "1", "2": "0.5"}[args.interval]
+    use_subsample = not args.full_pixel
+
+    # --- FFmpeg dependency check ---
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        sys.exit(_("FFmpeg was not found!\n\n"
+                   "This software relies on FFmpeg for video decoding.\n"
+                   "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable."))
+
+    results = analyze_video(v_path, fps_val, use_subsample)
 
     csv_fn = v_path + ".analysis.csv"
     with open(csv_fn, 'w', newline='') as f:
