@@ -2,6 +2,8 @@ import sys, os, csv, subprocess
 import argparse
 import locale
 import shutil
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -168,6 +170,32 @@ def parse_args():
     return args
 
 # --- Core analysis logic ---
+def analyze_frame(planes):
+    """Return (peak, avg, r709, rp3, r2020) for 10-bit gbrp planes of shape (3, H, W)"""
+    # 1. PQ conversion via lookup table (gbrp plane order: G, B, R)
+    g, b, r = (PQ_LUT_NITS[plane] for plane in planes)
+    
+    # 2. Brightness calculation (full frame, denominator includes black bars)
+    nits_map = Y_R * r + Y_G * g + Y_B * b
+    peak = float(np.max(nits_map))
+    avg = float(np.mean(nits_map, dtype=np.float64))
+    
+    # 3. Gamut calculation (pixels below 1 nit count as Rec.709)
+    total_px = nits_map.size
+    
+    mask_bright = nits_map >= 1.0
+    bright_rgb = np.stack([r[mask_bright], g[mask_bright], b[mask_bright]], axis=-1)
+    n_bright = len(bright_rgb)
+    
+    in_709 = in_gamut(bright_rgb, M_2020_to_709)
+    in_p3 = in_gamut(bright_rgb, M_2020_to_P3)
+    
+    c709 = np.count_nonzero(in_709) + (total_px - n_bright)
+    cp3 = np.count_nonzero(in_p3 & ~in_709)
+    c2020 = n_bright - np.count_nonzero(in_p3)
+    
+    return peak, avg, c709/total_px, cp3/total_px, c2020/total_px
+
 def analyze_video(v_path, fps_val, use_subsample):
     """Return rows of [time, peak, avg, r709, rp3, r2020] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
@@ -184,7 +212,8 @@ def analyze_video(v_path, fps_val, use_subsample):
     filters = [f"pad=3840:2160:(ow-iw)/2:(oh-ih)/2:black"]
     if fps_val != "0": filters.insert(0, f"fps={fps_val}")
     
-    cmd = ['ffmpeg', '-i', v_path, '-vf', ",".join(filters), '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
+    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, '-vf', ",".join(filters),
+           '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo)
     
     # 4K 10bit buffer size
@@ -192,58 +221,41 @@ def analyze_video(v_path, fps_val, use_subsample):
     frame_bytes = width_4k * height_4k * 3 * 2
     
     results = []
-    idx = 0
     t_step = 1.0 if fps_val=="1" else (2.0 if fps_val=="0.5" else 0.0416)
 
     print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
     print(_("    Mode: native 4K {}").format(_("(subsampled)") if use_subsample else _("(full pixel)")))
     print("-" * 60)
 
-    while True:
-        data = proc.stdout.read(frame_bytes)
-        if not data: break
-        
-        # 1. Read raw 4K data
-        raw = np.frombuffer(data, dtype=np.uint16).reshape((3, height_4k, width_4k))
-        
-        # 2. Sampling strategy
-        if use_subsample:
-            process_data = raw[:, ::2, ::2]
-        else:
-            process_data = raw
-
-        # 3. PQ conversion via lookup table (gbrp plane order: G, B, R)
-        g, b, r = (PQ_LUT_NITS[plane] for plane in process_data)
-        
-        # 4. Brightness calculation (full frame, denominator includes black bars)
-        nits_map = Y_R * r + Y_G * g + Y_B * b
-        peak = float(np.max(nits_map))
-        avg = float(np.mean(nits_map, dtype=np.float64))
-        
-        # 5. Gamut calculation (pixels below 1 nit count as Rec.709)
-        total_px = nits_map.size
-        
-        mask_bright = nits_map >= 1.0
-        bright_rgb = np.stack([r[mask_bright], g[mask_bright], b[mask_bright]], axis=-1)
-        n_bright = len(bright_rgb)
-        
-        in_709 = in_gamut(bright_rgb, M_2020_to_709)
-        in_p3 = in_gamut(bright_rgb, M_2020_to_P3)
-        
-        c709 = np.count_nonzero(in_709) + (total_px - n_bright)
-        cp3 = np.count_nonzero(in_p3 & ~in_709)
-        c2020 = n_bright - np.count_nonzero(in_p3)
-        
-        r709, rp3, r2020 = c709/total_px, cp3/total_px, c2020/total_px
-
-        results.append([idx * t_step, peak, avg, r709, rp3, r2020])
+    def collect(future):
+        peak, *rest = future.result()
+        time = len(results) * t_step
+        results.append([time, peak, *rest])
         
         # Progress bar
-        progress = (idx * t_step) / total_duration * 100
+        progress = time / total_duration * 100
         sys.stdout.write(_("\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits")
-                         .format(progress=progress, time=idx * t_step, peak=peak))
-        sys.stdout.flush() 
-        idx += 1
+                         .format(progress=progress, time=time, peak=peak))
+        sys.stdout.flush()
+
+    # Frames are analyzed in worker threads (NumPy releases the GIL) while the next ones are read.
+    # In-flight frames are bounded because each one holds a few hundred MB of intermediates.
+    max_in_flight = min(4, os.cpu_count() or 1)
+    pending = deque()
+    with ThreadPoolExecutor(max_workers=max_in_flight) as pool:
+        while True:
+            data = proc.stdout.read(frame_bytes)
+            if not data: break
+            
+            raw = np.frombuffer(data, dtype=np.uint16).reshape((3, height_4k, width_4k))
+            process_data = raw[:, ::2, ::2] if use_subsample else raw
+            pending.append(pool.submit(analyze_frame, process_data))
+            
+            if len(pending) >= max_in_flight:
+                collect(pending.popleft())
+        
+        while pending:
+            collect(pending.popleft())
 
     return results
 
