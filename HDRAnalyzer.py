@@ -12,6 +12,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import psutil
+from numba import njit
 import matplotlib
 matplotlib.use("Agg")
 
@@ -88,9 +89,13 @@ def pq_inverse(nits):
     return np.power((c1 + c2 * v) / (1 + c3 * v), m2)
 
 
-def in_gamut(rgb, m_from_2020):
-    """Check whether Rec.2020 linear RGB rows lie inside the target gamut"""
-    return np.all(rgb @ m_from_2020.T >= 0, axis=1)
+@njit(nogil=True, cache=True)
+def in_gamut(r, g, b, m_from_2020):
+    """Check whether a Rec.2020 linear RGB color lies inside the target gamut"""
+    for i in range(3):
+        if m_from_2020[i, 0] * r + m_from_2020[i, 1] * g + m_from_2020[i, 2] * b < 0:
+            return False
+    return True
 
 
 # --- Plotting ---
@@ -200,50 +205,48 @@ def parse_args():
 
 
 # --- Core analysis logic ---
+@njit(nogil=True, cache=True)
 def analyze_frame(planes):
     """Return (peak, avg, r709, rp3, r2020) for 10-bit gbrp planes of shape (3, H, W)"""
-    # 1. PQ conversion via lookup table (gbrp plane order: G, B, R)
-    g, b, r = (PQ_LUT_NITS[plane] for plane in planes)
+    _, height, width = planes.shape
+    total_px = height * width
 
-    # 2. Brightness calculation (full frame, denominator includes black bars)
-    nits_map = Y_R * r + Y_G * g + Y_B * b
-    peak = float(np.max(nits_map))
-    avg = float(np.mean(nits_map, dtype=np.float64))
+    peak = np.float32(0.0)
+    nits_sum = 0.0
+    c709 = cp3 = c2020 = 0
 
-    # 3. Gamut calculation (pixels below 1 nit count as Rec.709)
-    total_px = nits_map.size
+    for y in range(height):
+        for x in range(width):
+            # PQ conversion via lookup table (gbrp plane order: G, B, R)
+            g = PQ_LUT_NITS[planes[0, y, x]]
+            b = PQ_LUT_NITS[planes[1, y, x]]
+            r = PQ_LUT_NITS[planes[2, y, x]]
 
-    mask_bright = nits_map >= 1.0
-    bright_rgb = np.stack(
-        [r[mask_bright], g[mask_bright], b[mask_bright]], axis=-1)
-    n_bright = len(bright_rgb)
+            # Brightness (full frame, denominator includes black bars)
+            nits = Y_R * r + Y_G * g + Y_B * b
+            peak = max(peak, nits)
+            nits_sum += nits
 
-    in_709 = in_gamut(bright_rgb, M_2020_to_709)
-    in_p3 = in_gamut(bright_rgb, M_2020_to_P3)
+            # Gamut (pixels below 1 nit count as Rec.709)
+            if nits < 1.0 or in_gamut(r, g, b, M_2020_to_709):
+                c709 += 1
+            elif in_gamut(r, g, b, M_2020_to_P3):
+                cp3 += 1
+            else:
+                c2020 += 1
 
-    c709 = np.count_nonzero(in_709) + (total_px - n_bright)
-    cp3 = np.count_nonzero(in_p3 & ~in_709)
-    c2020 = n_bright - np.count_nonzero(in_p3)
-
-    return peak, avg, c709/total_px, cp3/total_px, c2020/total_px
+    return float(peak), nits_sum / total_px, c709 / total_px, cp3 / total_px, c2020 / total_px
 
 
-def pick_worker_count(width, height, use_subsample):
+def pick_worker_count(width, height):
     """Number of frames to analyze concurrently, bounded by available RAM and CPU count"""
-    # Measured peak of analyze_frame is ~45 bytes per analyzed pixel; rounded up for headroom
-    BYTES_PER_ANALYZED_PX = 48
     RAM_BUDGET_FRACTION = 0.75
-    MAX_WORKERS = 4
 
-    raw_bytes = width * height * 3 * 2
-    analyzed_px = ((height + 1) // 2) * ((width + 1) //
-                                         2) if use_subsample else width * height
-    frame_cost = raw_bytes + analyzed_px * BYTES_PER_ANALYZED_PX
-
+    # analyze_frame allocates no intermediates, so each in-flight frame only holds its raw buffer
+    frame_cost = width * height * 3 * 2
     budget = psutil.virtual_memory().available * RAM_BUDGET_FRACTION
 
-    # Scale between 1 and MAX_WORKERS
-    return max(1, min(MAX_WORKERS, int(budget // frame_cost)))
+    return max(1, min(os.cpu_count() or 1, int(budget // frame_cost)))
 
 
 def analyze_video(v_path, fps_val, use_subsample):
@@ -277,7 +280,7 @@ def analyze_video(v_path, fps_val, use_subsample):
     results = []
     t_step = 1.0 if fps_val == "1" else (2.0 if fps_val == "0.5" else 0.0416)
 
-    max_in_flight = pick_worker_count(width, height, use_subsample)
+    max_in_flight = pick_worker_count(width, height)
     print("Threads: " + str(max_in_flight))
 
     print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
@@ -296,8 +299,8 @@ def analyze_video(v_path, fps_val, use_subsample):
                          .format(progress=progress, time=time, peak=peak))
         sys.stdout.flush()
 
-    # Frames are analyzed in worker threads (NumPy releases the GIL) while the next ones are read.
-    # In-flight frames are bounded by available RAM because each one holds sizable intermediates.
+    # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read.
+    # In-flight frames are bounded by available RAM because each one holds its raw buffer.
     pending = deque()
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo) as proc, \
             ThreadPoolExecutor(max_workers=max_in_flight) as pool:

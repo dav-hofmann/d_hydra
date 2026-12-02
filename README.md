@@ -2,7 +2,6 @@
 
 **HDR Video Analyzer** is a high-performance Python tool designed to analyze brightness (Nits) and color gamut coverage (Rec.709 / P3 / Rec.2020) and APL% of HDR video files.
 
-
 ## 🛠️ Requirements
 
 * **Python 3.x**
@@ -52,20 +51,22 @@ Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn
 
 ## Dev notes
 
-Things become very inefficient after 4 threads, so we limit to that.
+- After our optimizations, limiting factors are now ffmpeg decoding and piping data into Python. (ffmpeg decode and RGB conversion: ~9s, piping without analysis: ~14s, full analysis for each frame: ~15s)
+- I attempted to do RGB conversion on our side which was faster but the results were slightly different from ffmpeg. So we leave YUV -> RGB conversion to FFmpeg, assuming that it's done correctly.
+- Things don't scale after 2 threads but there's also no punishment, so we just use what's available.
 
 ```
-2 threads
-45.65s user 12.64s system 193% cpu 30.096 total
+1 thread
+78.94s user 17.63s system 502% cpu 19.219 total
 
-3 threads
-53.89s user 14.88s system 283% cpu 24.296 total
+2 threads
+82.23s user 18.97s system 653% cpu 15.478 total
 
 4 threads
-65.84s user 16.12s system 370% cpu 22.129 total
+82.00s user 18.68s system 660% cpu 15.235 total
 
 32 threads
-110.46s user 27.08s system 640% cpu 21.489 total
+82.08s user 18.89s system 673% cpu 14.996 total
 ```
 
 ## Copyright notes
