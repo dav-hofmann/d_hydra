@@ -145,15 +145,18 @@ def plot_from_csv(csv_path):
         # One min/max pair per horizontal pixel of the time axes
         n_buckets = max(1, int(ax1.bbox.width))
 
+        # Interval sampling uses steps of >= 1s, so row indices are only frame numbers when every frame was analyzed
+        every_frame = len(t) < 2 or t[1] - t[0] < 1.0
+
         # Plot 1: brightness (PQ axis)
         y_ticks = [0, 0.1, 1, 10, 50, 100, 203, 500, 1000, 4000, 10000]
         x, (peak_pq, avg_pq) = minmax_decimate(
             t, [pq_inverse(peak), pq_inverse(avg)], n_buckets)
-        ax1.fill_between(x, peak_pq, color='#D0D8F5',
-                         lw=0, label='Peak (Nits)')
+        ax1.fill_between(x, peak_pq, color='#D0D8F5', lw=0,
+                         label=f"CLL | AvgCLL: {np.mean(peak):.0f} | MaxCLL: {np.max(peak):.0f}")
         ax1.plot(x, peak_pq, color='#4169E1', lw=0.6)
-        ax1.fill_between(x, avg_pq, color='#8C6BBF',
-                         lw=0, label='Avg (Nits)')
+        ax1.fill_between(x, avg_pq, color='#8C6BBF', lw=0,
+                         label=f"FALL | AvgFALL: {np.mean(avg):.0f} | MaxFALL: {np.max(avg):.0f}")
         ax1.plot(x, avg_pq, color='#4B0082', lw=0.6)
         ax1.set_xlim(t[0], t[-1])
         ax1.set_yticks([pq_inverse(y) for y in y_ticks])
@@ -163,33 +166,33 @@ def plot_from_csv(csv_path):
         ax1.grid(True, alpha=0.2)
         ax1.legend(loc='upper right')
 
-        # Four brightness statistics (bottom right)
-        max_cll = np.max(peak)
-        avg_cll = np.mean(peak)
-        max_fall = np.max(avg)
-        avg_fall = np.mean(avg)
-
-        stats_text = (f"MaxCLL: {max_cll:.0f} nits\n"
-                      f"AvgCLL: {avg_cll:.0f} nits\n"
-                      f"MaxFALL: {max_fall:.0f} nits\n"
-                      f"AvgFALL: {avg_fall:.0f} nits")
-
-        ax1.text(0.99, 0.04, stats_text, transform=ax1.transAxes,
-                 fontsize=10, verticalalignment='bottom', horizontalalignment='right',
-                 bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
+        if every_frame:
+            ax1.text(0.01, 0.96, f"MaxCLL Frame: {np.argmax(peak)}\n"
+                     f"MaxFALL Frame: {np.argmax(avg)}",
+                     transform=ax1.transAxes, verticalalignment='top', horizontalalignment='left',
+                     bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 
         # Plot 2: gamut ratio
+        def gamut_label(name, ratios):
+            return f"{name} | Avg: {np.mean(ratios):.2%} | Max: {np.max(ratios):.2%}"
+
         x, (rp3_dec, r2020_dec) = max_decimate(t, [rp3, r2020], n_buckets)
         ax2.vlines(x, 0, rp3_dec, color='#4CBB5A', lw=0.8,
-                   label='P3 (outside 709)')
+                   label=gamut_label('P3 (>Rec.709)', rp3))
         ax2.vlines(x, 0, r2020_dec, color='#4169E1', lw=0.8,
-                   label='Rec.2020 (outside P3)')
+                   label=gamut_label('Rec.2020 (>P3)', r2020))
         ax2.set_ylim(0, 1)
         ax2.yaxis.set_major_formatter(PercentFormatter(xmax=1))
         ax2.set_ylabel('Gamut coverage')
         ax2.set_xlabel('Time (s)')
         ax2.grid(True, alpha=0.2)
-        ax2.legend(loc='lower left')
+        ax2.legend(loc='upper right')
+
+        if every_frame:
+            ax2.text(0.01, 0.96, f"Max P3 Frame: {np.argmax(rp3)}\n"
+                     f"Max Rec.2020 Frame: {np.argmax(r2020)}",
+                     transform=ax2.transAxes, verticalalignment='top', horizontalalignment='left',
+                     bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 
         # --- Plot 3: APL percentage histogram (always uses PQ code values, method 2) ---
         apl_data = np.array([pq_inverse(a) for a in avg]) * 100.0
@@ -203,15 +206,15 @@ def plot_from_csv(csv_path):
         ax3.set_ylabel('Frame Count')
         ax3.grid(True, alpha=0.2)
 
-        # Mean and median statistics (bottom right)
+        # Mean and median statistics (top left)
         mean_apl = np.mean(apl_data)
         median_apl = np.median(apl_data)
 
         stats_text_apl = (f"Average APL: {mean_apl:.2f}%\n"
                           f"Median APL: {median_apl:.2f}%")
 
-        ax3.text(0.99, 0.04, stats_text_apl, transform=ax3.transAxes,
-                 fontsize=10, verticalalignment='bottom', horizontalalignment='right',
+        ax3.text(0.01, 0.96, stats_text_apl, transform=ax3.transAxes,
+                 fontsize=10, verticalalignment='top', horizontalalignment='left',
                  bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 
         save_img = csv_path.replace('.csv', '.png')
