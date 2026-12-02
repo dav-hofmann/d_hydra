@@ -37,7 +37,7 @@ The tool generates a CSV and a Chart with two sections:
 
 1.  **Brightness (Top Chart)**:
     * **Peak Nits**: The maximum brightness of the brightest pixel in the frame (or sampled area).
-    * **Avg Nits**: The average brightness of the entire 16:9 frame (including black bars).
+    * **Avg Nits**: The average brightness of the frame.
     * *Axis is plotted in PQ space but labeled in Nits.*
 
 2.  **Gamut Ratio (Bottom Chart)**:
@@ -47,8 +47,8 @@ The tool generates a CSV and a Chart with two sections:
 
 ## ⚙️ Technical Details
 
-### Why "Pad to 16:9"?
-Averages calculated on cropped frames (e.g., 3840x1600) are artificially inflated. By padding to 3840x2160, this tool provides standardized metrics comparable across different aspect ratios.
+### Why NOT "Pad to 16:9"?
+Cropping is irrelevant. Content should only be analyzed in its native aspect ratio.
 
 ### The "Confidence Filter"
 Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than false high-saturation color.

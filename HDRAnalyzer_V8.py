@@ -1,5 +1,6 @@
 import sys, os, csv, subprocess
 import argparse
+import json
 import locale
 import shutil
 from collections import deque
@@ -204,27 +205,28 @@ def analyze_video(v_path, fps_val, use_subsample):
         startupinfo = subprocess.STARTUPINFO()
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     
-    # Get duration
-    dur_cmd = ['ffprobe', '-v', '0', '-show_entries', 'format=duration', '-of', 'csv=p=0', v_path]
-    total_duration = float(subprocess.check_output(dur_cmd, startupinfo=startupinfo).decode().strip())
+    # Get duration and resolution
+    probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0',
+                 '-show_entries', 'stream=width,height:format=duration', '-of', 'json', v_path]
+    probe = json.loads(subprocess.check_output(probe_cmd, startupinfo=startupinfo))
+    total_duration = float(probe['format']['duration'])
+    width, height = probe['streams'][0]['width'], probe['streams'][0]['height']
     
     # Build FFmpeg command
-    filters = [f"pad=3840:2160:(ow-iw)/2:(oh-ih)/2:black"]
-    if fps_val != "0": filters.insert(0, f"fps={fps_val}")
+    filters = ['-vf', f"fps={fps_val}"] if fps_val != "0" else []
     
-    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, '-vf', ",".join(filters),
+    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, *filters,
            '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo)
     
-    # 4K 10bit buffer size
-    width_4k, height_4k = 3840, 2160
-    frame_bytes = width_4k * height_4k * 3 * 2
+    # 10bit buffer size
+    frame_bytes = width * height * 3 * 2
     
     results = []
     t_step = 1.0 if fps_val=="1" else (2.0 if fps_val=="0.5" else 0.0416)
 
     print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
-    print(_("    Mode: native 4K {}").format(_("(subsampled)") if use_subsample else _("(full pixel)")))
+    print(_("    Mode: native {}x{} {}").format(width, height, _("(subsampled)") if use_subsample else _("(full pixel)")))
     print("-" * 60)
 
     def collect(future):
@@ -247,7 +249,7 @@ def analyze_video(v_path, fps_val, use_subsample):
             data = proc.stdout.read(frame_bytes)
             if not data: break
             
-            raw = np.frombuffer(data, dtype=np.uint16).reshape((3, height_4k, width_4k))
+            raw = np.frombuffer(data, dtype=np.uint16).reshape((3, height, width))
             process_data = raw[:, ::2, ::2] if use_subsample else raw
             pending.append(pool.submit(analyze_frame, process_data))
             

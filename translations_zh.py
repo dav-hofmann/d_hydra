@@ -27,7 +27,7 @@ ZH = {
 
     # Analysis progress
     "\n>>> Starting analysis: {}": "\n>>> 开始分析: {}",
-    "    Mode: native 4K {}": "    模式: 4K 原生 {}",
+    "    Mode: native {}x{} {}": "    模式: {}x{} 原生 {}",
     "(subsampled)": "(隔点采样)",
     "(full pixel)": "(全像素)",
     "\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits":
