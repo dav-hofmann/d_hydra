@@ -1,6 +1,6 @@
 [project]
 name = "d_hydra"
-version = "0.1.0"
+version = "0.1.1"
 description = "Analyze brightness, gamut and APL of HDR (PQ) videos."
 readme = "README.md"
 requires-python = ">=3.10"
