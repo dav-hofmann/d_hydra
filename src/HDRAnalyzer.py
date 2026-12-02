@@ -11,6 +11,7 @@ import locale
 import shutil
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 import numpy as np
 import psutil
 from numba import njit
@@ -298,13 +299,15 @@ def analyze_video(v_path, per_second=False):
         startupinfo = subprocess.STARTUPINFO()
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
 
-    # Get duration and resolution
+    # Get duration, resolution and frame rate
     probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0',
-                 '-show_entries', 'stream=width,height:format=duration', '-of', 'json', v_path]
+                 '-show_entries', 'stream=width,height,avg_frame_rate:format=duration', '-of', 'json', v_path]
     probe = json.loads(subprocess.check_output(
         probe_cmd, startupinfo=startupinfo))
     total_duration = float(probe['format']['duration'])
-    width, height = probe['streams'][0]['width'], probe['streams'][0]['height']
+    stream = probe['streams'][0]
+    width, height = stream['width'], stream['height']
+    frame_rate = Fraction(stream['avg_frame_rate'])
 
     # Build FFmpeg command
     # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags
@@ -319,7 +322,7 @@ def analyze_video(v_path, per_second=False):
     frame_bytes = width * height * 3 * 2
 
     results = []
-    t_step = 1.0 if per_second else 0.0416
+    t_step = 1.0 if per_second else float(1 / frame_rate)
 
     max_in_flight = pick_worker_count(width, height)
     print("Threads: " + str(max_in_flight))

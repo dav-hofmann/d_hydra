@@ -78,6 +78,8 @@ class TestAnalyzeJolt(unittest.TestCase):
                                                 0], expected[:, 1], expected[:, 2], expected[:, 3:]
 
         np.testing.assert_allclose(t, e_t, atol=1e-9)
+        # Jolt.mkv is 24 fps and 24.671s long, so the last frame should end at the end of the video
+        self.assertAlmostEqual(t[-1] + 1 / 24, 24.671, delta=0.01)
         np.testing.assert_allclose(peak, e_peak, rtol=1e-4)
         np.testing.assert_allclose(avg, e_avg, rtol=1e-4)
         # Tolerates ~800 of 8.3M pixels flipping gamut classification at triangle edges

@@ -10,6 +10,10 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 - Subsampling is no longer offered because our analysis is now so fast that it has become irrelevant.
 - Time-wise stepping is now only "by frame" (default) or "by second", since analyzing only every two seconds took just as long. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
 
+Bug fixes
+
+- Time-wise sampling bug - fixed 0.0416s was used, which is about 0.16% shorter than 1/24, so a 2-hour 24 fps video ends up about 11.5s short. (We now based things on `avg_frame_rate` with `ffprobe`.)
+
 ## 🛠️ Requirements
 
 * **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies as needed)
