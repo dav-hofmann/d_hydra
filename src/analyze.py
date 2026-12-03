@@ -18,6 +18,7 @@ from pq import pq_eotf
 # Rec.2020 luminance coefficients
 Y_COEFF = np.array([0.262700, 0.677998, 0.059302])
 Y_R, Y_G, Y_B = Y_COEFF.astype(np.float32)
+KR, KG, KB = Y_COEFF.tolist()
 
 # Gamut primaries (CIE xy)
 GAMUT_709 = np.array([[0.64, 0.33], [0.30, 0.60], [0.15, 0.06]])
@@ -44,6 +45,55 @@ M_2020_to_P3 = np.linalg.inv(rgb_to_xyz_matrix(GAMUT_P3)) @ M_2020_to_XYZ
 # Nits for every 16-bit PQ code value
 PQ_LUT_NITS = (pq_eotf(np.arange(65536) / 65535.0)
                * 10000.0).astype(np.float32)
+
+# Chroma sample position relative to the top-left luma sample of its 2x2 block, in luma pixels (x, y)
+CHROMA_SITING = {'left': (0.0, 0.5), 'center': (0.5, 0.5), 'topleft': (0.0, 0.0),
+                 'top': (0.5, 0.0), 'bottomleft': (0.0, 1.0), 'bottom': (0.5, 1.0)}
+
+
+def chroma_taps(n, offset):
+    """Bilinear chroma sample indices (i0, i1) and weight of i1 for each of n luma positions"""
+    pos = (np.arange(n) - offset) / 2
+    i0 = np.floor(pos)
+    weight = pos - i0
+    last = (n + 1) // 2 - 1
+    return np.clip(i0, 0, last).astype(np.int64), np.clip(i0 + 1, 0, last).astype(np.int64), weight
+
+
+@njit(nogil=True, cache=True)
+def bilinear(plane, y0, y1, wy, x0, x1, wx):
+    # Float conversion first, as differences of unsigned samples would wrap around
+    a, b = float(plane[y0, x0]), float(plane[y0, x1])
+    c, d = float(plane[y1, x0]), float(plane[y1, x1])
+    top = a + wx * (b - a)
+    bottom = c + wx * (d - c)
+    return top + wy * (bottom - top)
+
+
+@njit(nogil=True, cache=True)
+def yuv_to_rgb(y_plane, u_plane, v_plane, taps_y, taps_x, out):
+    """Convert limited-range 10-bit 4:2:0 BT.2020 NCL planes into 16-bit gbrp planes"""
+    height, width = y_plane.shape
+    y0s, y1s, wys = taps_y
+    x0s, x1s, wxs = taps_x
+
+    for y in range(height):
+        y0, y1, wy = y0s[y], y1s[y], wys[y]
+        for x in range(width):
+            x0, x1, wx = x0s[x], x1s[x], wxs[x]
+            luma = (y_plane[y, x] - 64) / 876.0
+            cb = (bilinear(u_plane, y0, y1, wy, x0, x1, wx) - 512) / 896.0
+            cr = (bilinear(v_plane, y0, y1, wy, x0, x1, wx) - 512) / 896.0
+
+            r = luma + 2 * (1 - KR) * cr
+            b = luma + 2 * (1 - KB) * cb
+            g = (luma - KR * r - KB * b) / KG
+
+            out[0, y, x] = int(min(max(g, 0.0), 1.0) * 65535 + 0.5)
+            out[1, y, x] = int(min(max(b, 0.0), 1.0) * 65535 + 0.5)
+            out[2, y, x] = int(min(max(r, 0.0), 1.0) * 65535 + 0.5)
+
+    return out
 
 
 @njit(nogil=True, cache=True)
@@ -139,8 +189,8 @@ def pick_worker_count(width, height):
     """Number of frames to analyze concurrently, bounded by available RAM and CPU count"""
     RAM_BUDGET_FRACTION = 0.75
 
-    # analyze_frame allocates no intermediates, so each in-flight frame only holds its raw buffer
-    frame_cost = width * height * 3 * 2
+    # Each in-flight frame holds its raw 10-bit 4:2:0 buffer and the converted 16-bit RGB planes
+    frame_cost = width * height * (3 + 6)
     budget = psutil.virtual_memory().available * RAM_BUDGET_FRACTION
 
     return max(1, min(os.cpu_count() or 1, int(budget // frame_cost)))
@@ -212,15 +262,18 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         else:
             env['LD_LIBRARY_PATH'] = orig
 
-    # Get duration, resolution and frame rate
+    # Get duration, resolution, frame rate and chroma siting
     probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0',
-                 '-show_entries', 'stream=width,height,avg_frame_rate:format=duration', '-of', 'json', v_path]
+                 '-show_entries', 'stream=width,height,avg_frame_rate,chroma_location:format=duration', '-of', 'json', v_path]
     probe = json.loads(subprocess.check_output(
         probe_cmd, startupinfo=startupinfo, env=env))
     total_duration = float(probe['format']['duration'])
     stream = probe['streams'][0]
     width, height = stream['width'], stream['height']
     frame_rate = Fraction(stream['avg_frame_rate'])
+    # 'left' is the 4:2:0 default when unspecified
+    siting_x, siting_y = CHROMA_SITING.get(
+        stream.get('chroma_location'), CHROMA_SITING['left'])
 
     # Black bars are either cropped (opt-in) or the frame is padded to 16:9 for the spec's full-frame MaxFALL
     crop = pad = None
@@ -231,25 +284,38 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         pad = pad_to_16_9(width, height)
 
     # Build FFmpeg command
-    # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags.
-    # Note: `flags=accurate_rnd+full_chroma_int` didn't change results, so we're not using it.
-    filters = ['scale=in_color_matrix=bt2020:in_range=limited']
-    if crop:
-        filters.insert(0, "crop={}:{}:{}:{}".format(*crop))
-        width, height = crop[:2]
-    if pad:
-        # Padding in RGB keeps the bars at exactly 0, while padding in YUV leaves rounding residue after conversion
-        filters += ['format=gbrp16le',
-                    "pad={}:{}:{}:{}:color=black".format(*pad)]
-        width, height = pad[:2]
+    # Raw YUV is converted to RGB by yuv_to_rgb, as swscale's limited-range conversion reads ~2% low in nits.
+    # The conversion always assumes HDR10 (BT.2020 NCL, limited range) in case of missing/incorrect stream tags.
+    filters = []
     if per_second:
-        filters.insert(0, "fps=1")
+        filters.append("fps=1")
+    if crop:
+        filters.append("crop={}:{}:{}:{}".format(*crop))
+        width, height = crop[:2]
 
-    # 16-bit output keeps swscale's YUV→RGB conversion from rounding to 10-bit RGB codes, which results in more inaccuracies.
-    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, '-vf', ','.join(filters),
-           '-pix_fmt', 'gbrp16le', '-f', 'rawvideo', 'pipe:1']
+    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, *(['-vf', ','.join(filters)] if filters else []),
+           '-pix_fmt', 'yuv420p10le', '-f', 'rawvideo', 'pipe:1']
 
-    frame_bytes = width * height * 3 * 2
+    chroma_w, chroma_h = (width + 1) // 2, (height + 1) // 2
+    luma_px, chroma_px = width * height, chroma_w * chroma_h
+    frame_bytes = (luma_px + 2 * chroma_px) * 2
+    taps_y = chroma_taps(height, siting_y)
+    taps_x = chroma_taps(width, siting_x)
+
+    # Padding bars are black (0 nits, counted as Rec.709), so they're accounted for without processing them
+    picture_fraction = luma_px / (pad[0] * pad[1]) if pad else 1.0
+
+    def analyze(data):
+        raw = np.frombuffer(data, dtype=np.uint16)
+        planes = yuv_to_rgb(raw[:luma_px].reshape(height, width),
+                            raw[luma_px:luma_px +
+                                chroma_px].reshape(chroma_h, chroma_w),
+                            raw[luma_px +
+                                chroma_px:].reshape(chroma_h, chroma_w),
+                            taps_y, taps_x, np.empty((3, height, width), dtype=np.uint16))
+        peak, avg, r709, rp3, r2020, beyond = analyze_frame(planes)
+        return (peak, avg * picture_fraction, 1 - (1 - r709) * picture_fraction,
+                rp3 * picture_fraction, r2020 * picture_fraction, beyond)
 
     results = []
     t_step = 1.0 if per_second else float(1 / frame_rate)
@@ -277,7 +343,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         sys.stdout.flush()
 
     # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read.
-    # In-flight frames are bounded by available RAM because each one holds its raw buffer.
+    # In-flight frames are bounded by available RAM because each one holds its buffers.
     pending = deque()
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo, env=env) as proc, \
             ThreadPoolExecutor(max_workers=max_in_flight) as pool:
@@ -286,9 +352,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
             if not data:
                 break
 
-            raw = np.frombuffer(data, dtype=np.uint16).reshape(
-                (3, height, width))
-            pending.append(pool.submit(analyze_frame, raw))
+            pending.append(pool.submit(analyze, data))
 
             if len(pending) >= max_in_flight:
                 collect(pending.popleft())

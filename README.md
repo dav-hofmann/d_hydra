@@ -6,7 +6,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 ## Differences to HDR Video Analyzer 📊
 
-- **17x** faster for full analysis! (255s vs 15s for `Jolt.mkv`)
+- **25x** faster for full analysis! (255s vs 10s for `Jolt.mkv`)
 - New metrics: Average distance beyond Rec. 709
 - English texts! (I kept Chinese though. But it was updated by AI where I made...)
 - Added option `--autocrop`, which isn't standards conform but reflects the actual image content.
@@ -17,7 +17,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 - MaxCLL/MaxFALL was calculated based on luminance, not max RGB value.
 - Time-wise sampling bug - fixed 0.0416s was used, which is about 0.16% shorter than 1/24, so a 2-hour 24 fps video ends up about 11.5s short. (We now based things on `avg_frame_rate` with `ffprobe`.)
-- Having ffmpeg output 10 bit RGB caused slight inaccuracies. We use 16 bit now. (Not only more accurate but also faster.)
+- ffmpeg's YUV->RGB conversion (swscale) read ~2% low in nits for limited-range input, regardless of output bit depth and accuracy flags. So we convert ourselves (honoring the stream's chroma siting), which is also faster.
 - A BT.2020 matrix error led to slightly distorted results for gamut coverage figures.
 
 ## 📖 Usage
