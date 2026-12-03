@@ -29,7 +29,8 @@ ZH = {
 
 
     # Analysis progress
-    "\n>>> Starting analysis: {}": "\n>>> 开始分析: {}",
+    ">>> Detecting possibly necessary crop...": ">>> 检测可能需要的裁剪...",
+    ">>> Starting analysis: {}": "\n>>> 开始分析: {}",
     "    Mode: native {}x{}": "    模式: {}x{} 原生",
     "    Cropped letterboxes: {}x{} at ({}, {})": "    已裁剪黑边: {}x{} 位于 ({}, {})",
     "    Padded to 16:9: {}x{}": "    已填充至 16:9: {}x{}",

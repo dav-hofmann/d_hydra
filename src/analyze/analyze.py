@@ -177,6 +177,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     # Letterboxes are either cropped (opt-in) or the frame is padded to 16:9 for the spec's full-frame MaxFALL
     crop = pad = None
     if autocrop:
+        print(_(">>> Detecting possibly necessary crop..."))
         crop = detect_crop(v_path, width, height,
                            total_duration, startupinfo, env)
     else:
@@ -233,9 +234,9 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     t_step = 1.0 if per_second else float(1 / frame_rate)
 
     max_in_flight = pick_worker_count(width, height)
-    print("Threads: " + str(max_in_flight))
+    # print("Number of threads: " + str(max_in_flight))
 
-    print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
+    print(_(">>> Starting analysis: {}").format(os.path.basename(v_path)))
     print(_("    Mode: native {}x{}").format(width, height))
     if crop:
         print(_("    Cropped letterboxes: {}x{} at ({}, {})").format(*crop))
