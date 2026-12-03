@@ -15,6 +15,8 @@ def parse_args():
                         help=_("Treat input as an existing analysis CSV and only generate the chart"))
     parser.add_argument("--per-second", action="store_true",
                         help=_("Sample once per second instead of every frame (faster)"))
+    parser.add_argument("--autocrop", action="store_true",
+                        help=_("Crop black bars instead of padding to 16:9 (not standards conform)"))
     parser.add_argument("input", help=_(
         "HDR video file, or CSV file with --plot-only"))
 
@@ -48,7 +50,7 @@ def run_main():
     # No import at the top to keep CLI without analysis snappy
     from analyze import analyze_video
 
-    results = analyze_video(v_path, args.per_second)
+    results = analyze_video(v_path, args.per_second, args.autocrop)
 
     csv_fn = v_path + ".analysis.csv"
     with open(csv_fn, 'w', newline='') as f:

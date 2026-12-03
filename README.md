@@ -9,7 +9,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 - **17x** faster for full analysis! (255s vs 15s for `Jolt.mkv`)
 - New metrics: Average distance beyond Rec. 709
 - English texts! (I kept Chinese though. But it was updated by AI where I made...)
-- No padding to 16:9, as that would distort results. Letterboxes aren't handled at all, we assume that there are none in the input video.
+- Added option `--autocrop`, which isn't standards conform but reflects the actual image content.
 - Subsampling is no longer offered as an option. Processing is now so fast that it is only limited by ffmpeg decoding and data transfer into Python, not our analysis.
 - Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
 
@@ -35,15 +35,16 @@ Download release builds or... run from source:
 * **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies automatically)
 
 ```bash
-uv run src/d_hydra.py [--per-second] VIDEO
+uv run src/d_hydra.py [--per-second] [--autocrop] VIDEO
 uv run src/d_hydra.py --plot-only CSV
 
 # OR - if you're on Linux
-./run.sh [--per-second] VIDEO
+./run.sh [--per-second] [--autocrop] VIDEO
 ./run.sh --plot-only CSV
 ```
 
 * `--per-second`: Sample only once per second. By default, every frame is analyzed.
+* `--autocrop`: Crop black bars instead of padding to 16:9. Not standards conform.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
 
 **Result**:

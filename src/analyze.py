@@ -113,7 +113,7 @@ def analyze_frame(planes):
             b = PQ_LUT_NITS[planes[1, y, x]]
             r = PQ_LUT_NITS[planes[2, y, x]]
 
-            # Brightness as max(R, G, B) per CTA-861.3 MaxCLL/MaxFALL (black bars are cropped beforehand, unlike the spec's full-frame MaxFALL)
+            # Brightness as max(R, G, B) per CTA-861.3 MaxCLL/MaxFALL
             max_rgb = max(r, g, b)
             peak = max(peak, max_rgb)
             nits_sum += max_rgb
@@ -148,7 +148,7 @@ def pick_worker_count(width, height):
 
 def detect_crop(v_path, width, height, duration, startupinfo, env):
     """Return the active picture area (w, h, x, y) excluding black bars, or None if there are none"""
-    SAMPLES = 32
+    SAMPLES = 64
 
     # Each sample seeks to and decodes a single keyframe, so cost doesn't grow with video length.
     # skip=0 because cropdetect ignores the first 2 frames by default.
@@ -182,7 +182,19 @@ def detect_crop(v_path, width, height, duration, startupinfo, env):
     return w, h, x1, y1
 
 
-def analyze_video(v_path, per_second=False):
+def pad_to_16_9(width, height):
+    """Return the centered 16:9 padding (w, h, x, y) for the given size, or None if it already is 16:9"""
+    if width * 9 > height * 16:
+        w, h = width, -(-width * 9 // 16)
+    elif width * 9 < height * 16:
+        w, h = -(-height * 16 // 9), height
+    else:
+        return None
+
+    return w, h, (w - width) // 2, (h - height) // 2
+
+
+def analyze_video(v_path, per_second=False, autocrop=False):
     """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None
@@ -210,7 +222,13 @@ def analyze_video(v_path, per_second=False):
     width, height = stream['width'], stream['height']
     frame_rate = Fraction(stream['avg_frame_rate'])
 
-    crop = detect_crop(v_path, width, height, total_duration, startupinfo, env)
+    # Black bars are either cropped (opt-in) or the frame is padded to 16:9 for the spec's full-frame MaxFALL
+    crop = pad = None
+    if autocrop:
+        crop = detect_crop(v_path, width, height,
+                           total_duration, startupinfo, env)
+    else:
+        pad = pad_to_16_9(width, height)
 
     # Build FFmpeg command
     # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags.
@@ -219,6 +237,11 @@ def analyze_video(v_path, per_second=False):
     if crop:
         filters.insert(0, "crop={}:{}:{}:{}".format(*crop))
         width, height = crop[:2]
+    if pad:
+        # Padding in RGB keeps the bars at exactly 0, while padding in YUV leaves rounding residue after conversion
+        filters += ['format=gbrp16le',
+                    "pad={}:{}:{}:{}:color=black".format(*pad)]
+        width, height = pad[:2]
     if per_second:
         filters.insert(0, "fps=1")
 
@@ -238,6 +261,8 @@ def analyze_video(v_path, per_second=False):
     print(_("    Mode: native {}x{}").format(width, height))
     if crop:
         print(_("    Cropped black bars: {}x{} at ({}, {})").format(*crop))
+    if pad:
+        print(_("    Padded to 16:9: {}x{}").format(*pad[:2]))
     print("-" * 60)
 
     def collect(future):
