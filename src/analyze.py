@@ -37,10 +37,8 @@ def rgb_to_xyz_matrix(primaries, white=D65):
 M_2020_to_XYZ = rgb_to_xyz_matrix(GAMUT_2020)
 
 # A color lies inside a gamut's xy triangle iff all its components are >= 0 in that RGB space
-M_2020_to_709 = (np.linalg.inv(rgb_to_xyz_matrix(GAMUT_709))
-                 @ M_2020_to_XYZ).astype(np.float32)
-M_2020_to_P3 = (np.linalg.inv(rgb_to_xyz_matrix(GAMUT_P3))
-                @ M_2020_to_XYZ).astype(np.float32)
+M_2020_to_709 = np.linalg.inv(rgb_to_xyz_matrix(GAMUT_709)) @ M_2020_to_XYZ
+M_2020_to_P3 = np.linalg.inv(rgb_to_xyz_matrix(GAMUT_P3)) @ M_2020_to_XYZ
 
 # Nits for every 16-bit PQ code value
 PQ_LUT_NITS = (pq_eotf(np.arange(65536) / 65535.0)
