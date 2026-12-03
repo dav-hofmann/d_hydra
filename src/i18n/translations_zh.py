@@ -31,9 +31,14 @@ ZH = {
     # Analysis progress
     ">>> Detecting possibly necessary crop...": ">>> 检测可能需要的裁剪...",
     ">>> Starting analysis: {}": "\n>>> 开始分析: {}",
-    "    Mode: native {}x{}": "    模式: {}x{} 原生",
-    "    Cropped letterboxes: {}x{} at ({}, {})": "    已裁剪黑边: {}x{} 位于 ({}, {})",
-    "    Padded to 16:9: {}x{}": "    已填充至 16:9: {}x{}",
+    "    Native resolution: {}x{}": "    原生分辨率: {}x{}",
+    "    Processing at native resolution ({}x{})": "    以原生分辨率处理 ({}x{})",
+    "    Cropped letterboxes: {}x{} ({} removed)": "    已裁剪黑边: {}x{} (移除 {})",
+    "    Padded to 16:9: {}x{} ({} added)": "    已填充至 16:9: {}x{} (添加 {})",
+    "top": "上",
+    "bottom": "下",
+    "left": "左",
+    "right": "右",
     "\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits":
         "\r进度: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits",
     "\n\nAnalysis complete! CSV saved.\nGenerating chart...": "\n\n分析完成！CSV 已保存。\n正在生成图表...",

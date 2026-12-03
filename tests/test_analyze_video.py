@@ -1,5 +1,7 @@
-from analyze import D65, GAMUT_709, GAMUT_P3, GAMUT_2020, M_2020_to_XYZ, analyze_frame, analyze_video, pq_eotf
-from yuv import Y_COEFF
+from analyze.analyze import M_2020_to_XYZ, analyze_frame, analyze_video
+from analyze.gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
+from analyze.pq import pq_eotf
+from analyze.yuv import Y_COEFF
 import os
 import shutil
 import unittest

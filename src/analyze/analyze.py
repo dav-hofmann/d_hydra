@@ -11,7 +11,7 @@ from numba import njit
 
 from analyze.gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
 from i18n.i18n import _
-from analyze.media import describe_mastering_display, detect_crop, pad_to_16_9, get_subprocess_options
+from analyze.media import describe_letterboxes, describe_mastering_display, detect_crop, pad_to_16_9, get_subprocess_options
 from analyze.pq import pq_eotf
 from analyze.yuv import CHROMA_SITING, Y_COEFF, chroma_taps, yuv_to_rgb
 
@@ -237,11 +237,19 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     # print("Number of threads: " + str(max_in_flight))
 
     print(_(">>> Starting analysis: {}").format(os.path.basename(v_path)))
-    print(_("    Mode: native {}x{}").format(width, height))
+    if crop or pad:
+        print(_("    Native resolution: {}x{}").format(
+            stream['width'], stream['height']))
+    else:
+        print(_("    Processing at native resolution ({}x{})").format(
+            stream['width'], stream['height']))
     if crop:
-        print(_("    Cropped letterboxes: {}x{} at ({}, {})").format(*crop))
+        print(_("    Cropped letterboxes: {}x{} ({} removed)").format(
+            *crop[:2], describe_letterboxes(crop, stream['width'], stream['height'])))
     if pad:
-        print(_("    Padded to 16:9: {}x{}").format(*pad[:2]))
+        pad_w, pad_h, pad_x, pad_y = pad
+        print(_("    Padded to 16:9: {}x{} ({} added)").format(
+            pad_w, pad_h, describe_letterboxes((width, height, pad_x, pad_y), pad_w, pad_h)))
     print("-" * 60)
 
     def collect(future):

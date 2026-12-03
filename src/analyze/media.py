@@ -7,6 +7,7 @@ from fractions import Fraction
 import numpy as np
 
 from analyze.gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
+from i18n.i18n import _
 
 
 def get_subprocess_options():
@@ -76,6 +77,14 @@ def pad_to_16_9(width, height):
         return None
 
     return w, h, (w - width) // 2, (h - height) // 2
+
+
+def describe_letterboxes(inner, outer_w, outer_h):
+    """Describe the per-side letterbox sizes between an inner (w, h, x, y) box and the outer frame"""
+    w, h, x, y = inner
+    sides = [(_("top"), y), (_("bottom"), outer_h - h - y),
+             (_("left"), x), (_("right"), outer_w - w - x)]
+    return " + ".join(f"{name} {size}" for name, size in sides if size)
 
 
 def describe_mastering_display(side_data_list):
