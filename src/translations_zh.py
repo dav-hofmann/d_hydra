@@ -26,6 +26,7 @@ ZH = {
     # Analysis progress
     "\n>>> Starting analysis: {}": "\n>>> 开始分析: {}",
     "    Mode: native {}x{}": "    模式: {}x{} 原生",
+    "    Cropped black bars: {}x{} at ({}, {})": "    已裁剪黑边: {}x{} 位于 ({}, {})",
     "\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits":
         "\r进度: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits",
     "\n\nAnalysis complete! CSV saved.\nGenerating chart...": "\n\n分析完成！CSV 已保存。\n正在生成图表...",

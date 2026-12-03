@@ -1,5 +1,6 @@
 import sys
 import os
+import re
 import subprocess
 import json
 from collections import deque
@@ -112,7 +113,7 @@ def analyze_frame(planes):
             b = PQ_LUT_NITS[planes[1, y, x]]
             r = PQ_LUT_NITS[planes[2, y, x]]
 
-            # Brightness as max(R, G, B) per CTA-861.3 MaxCLL/MaxFALL (full frame, denominator includes black bars)
+            # Brightness as max(R, G, B) per CTA-861.3 MaxCLL/MaxFALL (black bars are cropped beforehand, unlike the spec's full-frame MaxFALL)
             max_rgb = max(r, g, b)
             peak = max(peak, max_rgb)
             nits_sum += max_rgb
@@ -145,6 +146,42 @@ def pick_worker_count(width, height):
     return max(1, min(os.cpu_count() or 1, int(budget // frame_cost)))
 
 
+def detect_crop(v_path, width, height, duration, startupinfo, env):
+    """Return the active picture area (w, h, x, y) excluding black bars, or None if there are none"""
+    SAMPLES = 32
+
+    # Each sample seeks to and decodes a single keyframe, so cost doesn't grow with video length.
+    # skip=0 because cropdetect ignores the first 2 frames by default.
+    # limit is given as a fraction so it scales with bit depth (24/255, ffmpeg's 8-bit default).
+    # round=2 keeps the crop aligned to 4:2:0 chroma.
+    def sample(t):
+        cmd = ['ffmpeg', '-hide_banner', '-ss', str(t), '-skip_frame', 'nokey', '-i', v_path, '-frames:v', '1',
+               '-vf', 'cropdetect=limit=0.094:round=2:skip=0', '-an', '-f', 'null', '-']
+        stderr = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                text=True, startupinfo=startupinfo, env=env).stderr
+        return re.findall(r'crop=(-?\d+):(-?\d+):(-?\d+):(-?\d+)', stderr)
+
+    times = [(i + 0.5) * duration / SAMPLES for i in range(SAMPLES)]
+    with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
+        boxes = [tuple(map(int, m))
+                 for matches in pool.map(sample, times) for m in matches]
+
+    # Union of all boxes, so dark scenes can't over-crop (fully black frames report non-positive sizes)
+    boxes = [(w, h, x, y) for w, h, x, y in boxes if w > 0 and h > 0]
+    if not boxes:
+        return None
+
+    x1 = min(x for _, _, x, _ in boxes)
+    y1 = min(y for _, _, _, y in boxes)
+    x2 = max(x + w for w, _, x, _ in boxes)
+    y2 = max(y + h for _, h, _, y in boxes)
+    w, h = x2 - x1, y2 - y1
+    if (w, h) == (width, height):
+        return None
+
+    return w, h, x1, y1
+
+
 def analyze_video(v_path, per_second=False):
     """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
@@ -173,10 +210,15 @@ def analyze_video(v_path, per_second=False):
     width, height = stream['width'], stream['height']
     frame_rate = Fraction(stream['avg_frame_rate'])
 
+    crop = detect_crop(v_path, width, height, total_duration, startupinfo, env)
+
     # Build FFmpeg command
     # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags.
     # Note: `flags=accurate_rnd+full_chroma_int` didn't change results, so we're not using it.
     filters = ['scale=in_color_matrix=bt2020:in_range=limited']
+    if crop:
+        filters.insert(0, "crop={}:{}:{}:{}".format(*crop))
+        width, height = crop[:2]
     if per_second:
         filters.insert(0, "fps=1")
 
@@ -194,6 +236,8 @@ def analyze_video(v_path, per_second=False):
 
     print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
     print(_("    Mode: native {}x{}").format(width, height))
+    if crop:
+        print(_("    Cropped black bars: {}x{} at ({}, {})").format(*crop))
     print("-" * 60)
 
     def collect(future):
