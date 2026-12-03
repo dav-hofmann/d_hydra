@@ -42,7 +42,8 @@ def plot_from_csv(csv_path):
         data = np.genfromtxt(csv_path, delimiter=',', skip_header=1)
         if data.ndim == 1:
             data = data.reshape(1, -1)
-        t, peak, avg, r709, rp3, r2020, *beyond = data.T
+        t, peak, avg, r709, rp3, r2020, *extra = data.T
+        beyond, d65_dist = extra[:1], extra[1:2]
 
         # No global sharex=True: plots 1 and 2 use time on the X axis, plot 3 uses APL percentage
         fig, (ax1, ax2, ax3) = plt.subplots(
@@ -108,6 +109,10 @@ def plot_from_csv(csv_path):
                 beyond[0], weights=out_709) if out_709.sum() > 0 else 0.0
             gamut_stats.append(
                 f"Avg distance beyond Rec.709: {avg_beyond:.2%}")
+        if d65_dist:
+            # Every frame has the same pixel count, so the mean of frame means is the mean over all pixels
+            gamut_stats.append(
+                f"Avg distance from D65: {np.mean(d65_dist[0]):.2%}")
         if every_frame:
             gamut_stats += [f"Max P3 Frame: {np.argmax(rp3)}",
                             f"Max Rec.2020 Frame: {np.argmax(r2020)}"]

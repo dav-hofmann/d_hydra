@@ -7,8 +7,8 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 ## Differences to HDR Video Analyzer 📊
 
 - **25x** faster for full analysis! (255s vs 10s for `Jolt.mkv`)
-- New metrics: Average distance beyond Rec. 709
-- English texts! (I kept Chinese though. But it was updated by AI where I made...)
+- New metrics for a better assessment of overall vibrancy: "Average distance beyond Rec. 709", "Average distance from D65"
+- English texts! (I kept Chinese though. It was updated by AI where I made changes in English.)
 - Added option `--autocrop`, which isn't standards conform but reflects the actual image content.
 - Subsampling is no longer offered as an option. Processing is now so fast that it is only limited by ffmpeg decoding and data transfer into Python, not our analysis.
 - Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
@@ -61,7 +61,7 @@ All pixels of a video could lie outside of Rec.709 but still only barely. So thi
 
 ## Development
 
-- Download [Jolt.mkv](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI) (Try https://kodi.wiki/view/Samples if the link is broken) into the root directory for running tests or working with the committed reference analysis.
+- Download [Jolt.mkv](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI) (Try https://kodi.wiki/view/Samples if the link is broken) into the root directory for running tests or working with the committed reference analysis (which is based on `--autocrop`).
 
 ## ⚙️ Technical Details
 

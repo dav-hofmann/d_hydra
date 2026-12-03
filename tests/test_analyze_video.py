@@ -69,7 +69,11 @@ def reference_analyze_frame(planes):
     beyond = np.mean(np.clip((1 - t709) / (t2020 - t709), 0, 1)
                      ) if len(d) else 0.0
 
-    return np.max(max_rgb_map), np.mean(max_rgb_map), c709 / total_px, cp3 / total_px, c2020 / total_px, beyond
+    d_all = xy - np.array(D65)
+    dist = np.sum(np.minimum(
+        1, 1 / reference_ray_exit(d_all, GAMUT_2020))) / total_px
+
+    return np.max(max_rgb_map), np.mean(max_rgb_map), c709 / total_px, cp3 / total_px, c2020 / total_px, beyond, dist
 
 
 class TestAnalyzeFrame(unittest.TestCase):
@@ -77,8 +81,9 @@ class TestAnalyzeFrame(unittest.TestCase):
         rng = np.random.default_rng(0)
         planes = rng.integers(0, 65536, (3, 1000, 1000), dtype=np.uint16)
 
-        peak, avg, *ratios, beyond = analyze_frame(planes)
-        e_peak, e_avg, *e_ratios, e_beyond = reference_analyze_frame(planes)
+        peak, avg, *ratios, beyond, dist = analyze_frame(planes)
+        e_peak, e_avg, *e_ratios, e_beyond, e_dist = reference_analyze_frame(
+            planes)
 
         np.testing.assert_allclose(peak, e_peak, rtol=1e-4)
         np.testing.assert_allclose(avg, e_avg, rtol=1e-4)
@@ -87,18 +92,32 @@ class TestAnalyzeFrame(unittest.TestCase):
         np.testing.assert_allclose(sum(ratios), 1.0, atol=1e-9)
         # Looser than the ratios: edge pixels classified differently also change which pixels the mean is taken over
         np.testing.assert_allclose(beyond, e_beyond, atol=1e-4)
+        np.testing.assert_allclose(dist, e_dist, atol=1e-4)
 
     def test_beyond_709_spans_rec709_to_rec2020_boundary(self):
         # Pure Rec.2020 primaries sit on the Rec.2020 boundary
         for c in range(3):
             planes = np.zeros((3, 4, 4), dtype=np.uint16)
             planes[c] = 65535
-            *_, beyond = analyze_frame(planes)
+            *_, beyond, _ = analyze_frame(planes)
             self.assertAlmostEqual(beyond, 1.0, places=4)
 
         # Pixels inside Rec.709 don't contribute
-        *_, beyond = analyze_frame(np.full((3, 4, 4), 65535, dtype=np.uint16))
+        *_, beyond, _ = analyze_frame(
+            np.full((3, 4, 4), 65535, dtype=np.uint16))
         self.assertEqual(beyond, 0.0)
+
+    def test_d65_dist_spans_gray_to_rec2020_boundary(self):
+        # Pure Rec.2020 primaries sit on the Rec.2020 boundary
+        for c in range(3):
+            planes = np.zeros((3, 4, 4), dtype=np.uint16)
+            planes[c] = 65535
+            *_, dist = analyze_frame(planes)
+            self.assertAlmostEqual(dist, 1.0, places=4)
+
+        # Gray sits at D65
+        *_, dist = analyze_frame(np.full((3, 4, 4), 50000, dtype=np.uint16))
+        self.assertAlmostEqual(dist, 0.0, places=4)
 
 
 class TestAnalyzeJolt(unittest.TestCase):
@@ -112,10 +131,10 @@ class TestAnalyzeJolt(unittest.TestCase):
         actual = np.array(analyze_video(VIDEO))
 
         self.assertEqual(actual.shape, expected.shape)
-        t, peak, avg, ratios, beyond = actual[:, 0], actual[:,
-                                                            1], actual[:, 2], actual[:, 3:6], actual[:, 6]
-        e_t, e_peak, e_avg, e_ratios, e_beyond = expected[:, 0], expected[:,
-                                                                          1], expected[:, 2], expected[:, 3:6], expected[:, 6]
+        t, peak, avg, ratios, beyond, dist = actual[:, 0], actual[:, 1], actual[:,
+                                                                                2], actual[:, 3:6], actual[:, 6], actual[:, 7]
+        e_t, e_peak, e_avg, e_ratios, e_beyond, e_dist = expected[:, 0], expected[:, 1], expected[:,
+                                                                                                  2], expected[:, 3:6], expected[:, 6], expected[:, 7]
 
         np.testing.assert_allclose(t, e_t, atol=1e-9)
         # Jolt.mkv is 24 fps and 24.671s long, so the last frame should end at the end of the video
@@ -126,6 +145,7 @@ class TestAnalyzeJolt(unittest.TestCase):
         np.testing.assert_allclose(ratios, e_ratios, atol=1e-4)
         np.testing.assert_allclose(ratios.sum(axis=1), 1.0, atol=1e-9)
         np.testing.assert_allclose(beyond, e_beyond, atol=1e-4)
+        np.testing.assert_allclose(dist, e_dist, atol=1e-4)
 
 
 class TestAnalyzeFraming(unittest.TestCase):

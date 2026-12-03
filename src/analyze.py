@@ -71,8 +71,8 @@ def ray_exit(dx, dy, tri):
 
 
 @njit(nogil=True, cache=True)
-def beyond_709(r, g, b):
-    """Position of a color on its D65 ray between the Rec.709 (0) and Rec.2020 (1) boundaries"""
+def d65_offset(r, g, b):
+    """xy offset of a Rec.2020 linear RGB color from D65"""
     X = M_2020_to_XYZ[0, 0] * r + M_2020_to_XYZ[0, 1] * \
         g + M_2020_to_XYZ[0, 2] * b
     Y = M_2020_to_XYZ[1, 0] * r + M_2020_to_XYZ[1, 1] * \
@@ -80,11 +80,15 @@ def beyond_709(r, g, b):
     Z = M_2020_to_XYZ[2, 0] * r + M_2020_to_XYZ[2, 1] * \
         g + M_2020_to_XYZ[2, 2] * b
     s = X + Y + Z
-    dx, dy = X / s - WX, Y / s - WY
 
+    return X / s - WX, Y / s - WY
+
+
+@njit(nogil=True, cache=True)
+def beyond_709(dx, dy, t2020):
+    """Position of a color on its D65 ray between the Rec.709 (0) and Rec.2020 (1) boundaries"""
     # The color itself sits at t = 1
     t709 = ray_exit(dx, dy, GAMUT_709)
-    t2020 = ray_exit(dx, dy, GAMUT_2020)
 
     # Clamped because the RGB-based gamut test and the xy geometry can disagree by rounding at the edges
     return min(1.0, max(0.0, (1.0 - t709) / (t2020 - t709)))
@@ -93,9 +97,10 @@ def beyond_709(r, g, b):
 # --- Core analysis logic ---
 @njit(nogil=True, cache=True)
 def analyze_frame(planes):
-    """Return (peak, avg, r709, rp3, r2020, beyond709) for 16-bit gbrp planes of shape (3, H, W)
+    """Return (peak, avg, r709, rp3, r2020, beyond709, d65_dist) for 16-bit gbrp planes of shape (3, H, W)
 
     beyond709 is the mean beyond_709 of all pixels outside Rec.709 (0 if there are none)
+    d65_dist is the mean position of all pixels on their D65 ray between D65 (0) and the Rec.2020 boundary (1)
     """
     _, height, width = planes.shape
     total_px = height * width
@@ -103,6 +108,7 @@ def analyze_frame(planes):
     peak = np.float32(0.0)
     nits_sum = 0.0
     beyond_sum = 0.0
+    dist_sum = 0.0
     c709 = cp3 = c2020 = 0
 
     for y in range(height):
@@ -117,12 +123,21 @@ def analyze_frame(planes):
             peak = max(peak, max_rgb)
             nits_sum += max_rgb
 
-            # Gamut (pixels below 1 nit luminance count as Rec.709)
+            # Gamut (pixels below 1 nit luminance count as Rec.709 and at D65)
             nits = Y_R * r + Y_G * g + Y_B * b
-            if nits < 1.0 or in_gamut(r, g, b, M_2020_to_709):
+            if nits < 1.0:
+                c709 += 1
+                continue
+
+            # The color itself sits at t = 1, gray has no direction and never exits (t = inf)
+            dx, dy = d65_offset(r, g, b)
+            t2020 = ray_exit(dx, dy, GAMUT_2020)
+            dist_sum += min(1.0, 1.0 / t2020)
+
+            if in_gamut(r, g, b, M_2020_to_709):
                 c709 += 1
             else:
-                beyond_sum += beyond_709(r, g, b)
+                beyond_sum += beyond_709(dx, dy, t2020)
                 if in_gamut(r, g, b, M_2020_to_P3):
                     cp3 += 1
                 else:
@@ -131,7 +146,7 @@ def analyze_frame(planes):
     c_out = cp3 + c2020
     beyond = beyond_sum / c_out if c_out else 0.0
 
-    return float(peak), nits_sum / total_px, c709 / total_px, cp3 / total_px, c2020 / total_px, beyond
+    return float(peak), nits_sum / total_px, c709 / total_px, cp3 / total_px, c2020 / total_px, beyond, dist_sum / total_px
 
 
 def pick_worker_count(width, height):
@@ -194,7 +209,7 @@ def pad_to_16_9(width, height):
 
 
 def analyze_video(v_path, per_second=False, autocrop=False):
-    """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709] per sampled frame"""
+    """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709, d65_dist] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None
     if sys.platform == "win32":
@@ -262,9 +277,9 @@ def analyze_video(v_path, per_second=False, autocrop=False):
                             raw[luma_px +
                                 chroma_px:].reshape(chroma_h, chroma_w),
                             taps_y, taps_x, np.empty((3, height, width), dtype=np.uint16))
-        peak, avg, r709, rp3, r2020, beyond = analyze_frame(planes)
+        peak, avg, r709, rp3, r2020, beyond, dist = analyze_frame(planes)
         return (peak, avg * picture_fraction, 1 - (1 - r709) * picture_fraction,
-                rp3 * picture_fraction, r2020 * picture_fraction, beyond)
+                rp3 * picture_fraction, r2020 * picture_fraction, beyond, dist * picture_fraction)
 
     results = []
     t_step = 1.0 if per_second else float(1 / frame_rate)
