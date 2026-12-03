@@ -42,7 +42,7 @@ def plot_from_csv(csv_path):
         data = np.genfromtxt(csv_path, delimiter=',', skip_header=1)
         if data.ndim == 1:
             data = data.reshape(1, -1)
-        t, peak, avg, r709, rp3, r2020 = data.T
+        t, peak, avg, r709, rp3, r2020, *beyond = data.T
 
         # No global sharex=True: plots 1 and 2 use time on the X axis, plot 3 uses APL percentage
         fig, (ax1, ax2, ax3) = plt.subplots(
@@ -100,9 +100,20 @@ def plot_from_csv(csv_path):
         ax2.grid(True, alpha=0.2)
         ax2.legend(loc='upper right')
 
+        gamut_stats = []
+        if beyond:
+            # Per-frame means weighted by each frame's share of out-of-Rec.709 pixels give the mean over all such pixels
+            out_709 = rp3 + r2020
+            avg_beyond = np.average(
+                beyond[0], weights=out_709) if out_709.sum() > 0 else 0.0
+            gamut_stats.append(
+                f"Avg distance beyond Rec.709: {avg_beyond:.2%}")
         if every_frame:
-            ax2.text(0.01, 0.96, f"Max P3 Frame: {np.argmax(rp3)}\n"
-                     f"Max Rec.2020 Frame: {np.argmax(r2020)}",
+            gamut_stats += [f"Max P3 Frame: {np.argmax(rp3)}",
+                            f"Max Rec.2020 Frame: {np.argmax(r2020)}"]
+
+        if gamut_stats:
+            ax2.text(0.01, 0.96, "\n".join(gamut_stats),
                      transform=ax2.transAxes, verticalalignment='top', horizontalalignment='left',
                      bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 

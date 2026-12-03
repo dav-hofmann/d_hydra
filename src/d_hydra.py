@@ -53,7 +53,7 @@ def run_main():
     csv_fn = v_path + ".analysis.csv"
     with open(csv_fn, 'w', newline='') as f:
         csv.writer(f).writerows(
-            [['Time', 'Peak', 'Avg', 'R709', 'RP3', 'R2020']] + results)
+            [['Time', 'Peak', 'Avg', 'R709', 'RP3', 'R2020', 'Beyond709']] + results)
 
     print(_("\n\nAnalysis complete! CSV saved.\nGenerating chart..."))
     plot_from_csv(csv_fn)

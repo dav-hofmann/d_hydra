@@ -7,13 +7,15 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 ## Differences to HDR Video Analyzer 📊
 
 - **17x** faster for full analysis! (255s vs 15s for `Jolt.mkv`)
+- New metrics: Average distance beyond Rec. 709
 - English texts! (I kept Chinese though. But it was updated by AI where I made...)
-- No padding to 16:9, as that would distort results.
-- Subsampling is no longer offered because our analysis is now so fast that it has become irrelevant.
-- Time-wise stepping is now only "by frame" (default) or "by second", since analyzing only every two seconds took just as long. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
+- No padding to 16:9, as that would distort results. Letterboxes aren't handled at all, we assume that there are none in the input video.
+- Subsampling is no longer offered as an option. Processing is now so fast that it is only limited by ffmpeg decoding and data transfer into Python, not our analysis.
+- Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
 
 ### Bug fixes
 
+- A BT.2020 matrix error that led to slightly distorted results for gamut coverage figures.
 - Time-wise sampling bug - fixed 0.0416s was used, which is about 0.16% shorter than 1/24, so a 2-hour 24 fps video ends up about 11.5s short. (We now based things on `avg_frame_rate` with `ffprobe`.)
 
 ## 📖 Usage
@@ -45,6 +47,14 @@ uv run src/d_hydra.py --plot-only CSV
 **Result**:
 * A `.csv` file containing timestamped Nits and Gamut data.
 * A `.png` chart visualizing the analysis.
+
+## Notes about results
+
+Most things can be interpreted with knowledge of industry terminology. But the following metrics are maybe not as easily understood:
+
+### Average distance beyond Rec. 709
+
+All pixels of a video could lie outside of Rec.709 but still only barely. So this is an average of how far outside the gamut the pixels that are outside are. 0% = At edge of Rec.709, 100% = At edge of Rec.2020.
 
 ## Development
 

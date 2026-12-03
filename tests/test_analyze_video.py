@@ -1,4 +1,4 @@
-from analyze import GAMUT_709, GAMUT_P3, M_2020_to_XYZ, Y_COEFF, analyze_frame, analyze_video, pq_eotf
+from analyze import D65, GAMUT_709, GAMUT_P3, GAMUT_2020, M_2020_to_XYZ, Y_COEFF, analyze_frame, analyze_video, pq_eotf
 import os
 import shutil
 import unittest
@@ -24,6 +24,21 @@ def reference_is_in_gamut(xy, vertices):
     return (u >= 0) & (v >= 0) & (u + v <= 1)
 
 
+def reference_ray_exit(d, vertices):
+    """Scale t at which rays D65 + t * d leave the triangle, by brute-force edge intersection"""
+    w = np.array(D65)
+    t_exit = np.full(len(d), np.inf)
+    for a, b in zip(vertices, np.roll(vertices, -1, axis=0)):
+        e = b - a
+        denom = d[:, 0] * e[1] - d[:, 1] * e[0]
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t = ((a - w)[0] * e[1] - (a - w)[1] * e[0]) / denom
+            u = ((a - w)[0] * d[:, 1] - (a - w)[1] * d[:, 0]) / denom
+        hit = (t > 0) & (u >= 0) & (u <= 1)
+        t_exit = np.where(hit, np.minimum(t_exit, t), t_exit)
+    return t_exit
+
+
 def reference_analyze_frame(planes):
     """Original (pre-optimization) per-frame analysis"""
     rgb = np.stack([planes[2], planes[0], planes[1]],
@@ -45,7 +60,13 @@ def reference_analyze_frame(planes):
     cp3 = np.sum(in_p3 & ~in_709)
     c2020 = len(bright_lin) - np.sum(in_p3)
 
-    return np.max(nits_map), np.mean(nits_map), c709 / total_px, cp3 / total_px, c2020 / total_px
+    d = xy[~in_709] - np.array(D65)
+    t709, t2020 = reference_ray_exit(
+        d, GAMUT_709), reference_ray_exit(d, GAMUT_2020)
+    beyond = np.mean(np.clip((1 - t709) / (t2020 - t709), 0, 1)
+                     ) if len(d) else 0.0
+
+    return np.max(nits_map), np.mean(nits_map), c709 / total_px, cp3 / total_px, c2020 / total_px, beyond
 
 
 class TestAnalyzeFrame(unittest.TestCase):
@@ -53,30 +74,45 @@ class TestAnalyzeFrame(unittest.TestCase):
         rng = np.random.default_rng(0)
         planes = rng.integers(0, 1024, (3, 1000, 1000), dtype=np.uint16)
 
-        peak, avg, *ratios = analyze_frame(planes)
-        e_peak, e_avg, *e_ratios = reference_analyze_frame(planes)
+        peak, avg, *ratios, beyond = analyze_frame(planes)
+        e_peak, e_avg, *e_ratios, e_beyond = reference_analyze_frame(planes)
 
         np.testing.assert_allclose(peak, e_peak, rtol=1e-4)
         np.testing.assert_allclose(avg, e_avg, rtol=1e-4)
         # Tolerates ~10 of 1M pixels flipping gamut classification at triangle edges
         np.testing.assert_allclose(ratios, e_ratios, atol=1e-5)
         np.testing.assert_allclose(sum(ratios), 1.0, atol=1e-9)
+        # Looser than the ratios: edge pixels classified differently also change which pixels the mean is taken over
+        np.testing.assert_allclose(beyond, e_beyond, atol=1e-4)
+
+    def test_beyond_709_spans_rec709_to_rec2020_boundary(self):
+        # Pure Rec.2020 primaries sit on the Rec.2020 boundary
+        for c in range(3):
+            planes = np.zeros((3, 4, 4), dtype=np.uint16)
+            planes[c] = 1023
+            *_, beyond = analyze_frame(planes)
+            self.assertAlmostEqual(beyond, 1.0, places=4)
+
+        # Pixels inside Rec.709 don't contribute
+        *_, beyond = analyze_frame(np.full((3, 4, 4), 1023, dtype=np.uint16))
+        self.assertEqual(beyond, 0.0)
 
 
 class TestAnalyzeJolt(unittest.TestCase):
     def test_every_frame_matches_reference(self):
         self.assertTrue(os.path.isfile(VIDEO), "Jolt.mkv not present")
-        self.assertTrue(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg not installed")
+        self.assertTrue(shutil.which("ffmpeg") and shutil.which(
+            "ffprobe"), "FFmpeg not installed")
 
         expected = np.genfromtxt(REFERENCE, delimiter=",", skip_header=1)
 
         actual = np.array(analyze_video(VIDEO))
 
         self.assertEqual(actual.shape, expected.shape)
-        t, peak, avg, ratios = actual[:, 0], actual[:,
-                                                    1], actual[:, 2], actual[:, 3:]
-        e_t, e_peak, e_avg, e_ratios = expected[:,
-                                                0], expected[:, 1], expected[:, 2], expected[:, 3:]
+        t, peak, avg, ratios, beyond = actual[:, 0], actual[:,
+                                                            1], actual[:, 2], actual[:, 3:6], actual[:, 6]
+        e_t, e_peak, e_avg, e_ratios, e_beyond = expected[:, 0], expected[:,
+                                                                          1], expected[:, 2], expected[:, 3:6], expected[:, 6]
 
         np.testing.assert_allclose(t, e_t, atol=1e-9)
         # Jolt.mkv is 24 fps and 24.671s long, so the last frame should end at the end of the video
@@ -86,6 +122,7 @@ class TestAnalyzeJolt(unittest.TestCase):
         # Tolerates ~800 of 8.3M pixels flipping gamut classification at triangle edges
         np.testing.assert_allclose(ratios, e_ratios, atol=1e-4)
         np.testing.assert_allclose(ratios.sum(axis=1), 1.0, atol=1e-9)
+        np.testing.assert_allclose(beyond, e_beyond, atol=1e-4)
 
 
 if __name__ == "__main__":

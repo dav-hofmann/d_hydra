@@ -14,12 +14,6 @@ from pq import pq_eotf
 
 
 # --- Core color science constants ---
-# Rec.2020 to XYZ conversion matrix
-M_2020_to_XYZ = np.array([
-    [0.636958, 0.144617, 0.168881],
-    [0.262700, 0.677998, 0.059302],
-    [0.049461, 0.028665, 1.092973]
-])
 # Rec.2020 luminance coefficients
 Y_COEFF = np.array([0.262700, 0.677998, 0.059302])
 Y_R, Y_G, Y_B = Y_COEFF.astype(np.float32)
@@ -27,7 +21,9 @@ Y_R, Y_G, Y_B = Y_COEFF.astype(np.float32)
 # Gamut primaries (CIE xy)
 GAMUT_709 = np.array([[0.64, 0.33], [0.30, 0.60], [0.15, 0.06]])
 GAMUT_P3 = np.array([[0.68, 0.32], [0.265, 0.69], [0.15, 0.06]])
+GAMUT_2020 = np.array([[0.708, 0.292], [0.170, 0.797], [0.131, 0.046]])
 D65 = (0.3127, 0.3290)
+WX, WY = D65
 
 
 def rgb_to_xyz_matrix(primaries, white=D65):
@@ -37,6 +33,8 @@ def rgb_to_xyz_matrix(primaries, white=D65):
                  (1 - white[0] - white[1]) / white[1]])
     return xyz * np.linalg.solve(xyz, w)
 
+
+M_2020_to_XYZ = rgb_to_xyz_matrix(GAMUT_2020)
 
 # A color lies inside a gamut's xy triangle iff all its components are >= 0 in that RGB space
 M_2020_to_709 = (np.linalg.inv(rgb_to_xyz_matrix(GAMUT_709))
@@ -57,15 +55,55 @@ def in_gamut(r, g, b, m_from_2020):
     return True
 
 
+@njit(nogil=True, cache=True)
+def ray_exit(dx, dy, tri):
+    """Scale t at which the ray D65 + t * (dx, dy) leaves the xy triangle"""
+    # D65 lies inside the convex triangle, so the exit is the nearest edge line crossed ahead
+    t_min = np.inf
+    for i in range(3):
+        ax, ay = tri[i, 0], tri[i, 1]
+        ex, ey = tri[(i + 1) % 3, 0] - ax, tri[(i + 1) % 3, 1] - ay
+        denom = dx * ey - dy * ex
+        if denom != 0:
+            t = ((ax - WX) * ey - (ay - WY) * ex) / denom
+            if 0 < t < t_min:
+                t_min = t
+    return t_min
+
+
+@njit(nogil=True, cache=True)
+def beyond_709(r, g, b):
+    """Position of a color on its D65 ray between the Rec.709 (0) and Rec.2020 (1) boundaries"""
+    X = M_2020_to_XYZ[0, 0] * r + M_2020_to_XYZ[0, 1] * \
+        g + M_2020_to_XYZ[0, 2] * b
+    Y = M_2020_to_XYZ[1, 0] * r + M_2020_to_XYZ[1, 1] * \
+        g + M_2020_to_XYZ[1, 2] * b
+    Z = M_2020_to_XYZ[2, 0] * r + M_2020_to_XYZ[2, 1] * \
+        g + M_2020_to_XYZ[2, 2] * b
+    s = X + Y + Z
+    dx, dy = X / s - WX, Y / s - WY
+
+    # The color itself sits at t = 1
+    t709 = ray_exit(dx, dy, GAMUT_709)
+    t2020 = ray_exit(dx, dy, GAMUT_2020)
+
+    # Clamped because the RGB-based gamut test and the xy geometry can disagree by rounding at the edges
+    return min(1.0, max(0.0, (1.0 - t709) / (t2020 - t709)))
+
+
 # --- Core analysis logic ---
 @njit(nogil=True, cache=True)
 def analyze_frame(planes):
-    """Return (peak, avg, r709, rp3, r2020) for 10-bit gbrp planes of shape (3, H, W)"""
+    """Return (peak, avg, r709, rp3, r2020, beyond709) for 10-bit gbrp planes of shape (3, H, W)
+
+    beyond709 is the mean beyond_709 of all pixels outside Rec.709 (0 if there are none)
+    """
     _, height, width = planes.shape
     total_px = height * width
 
     peak = np.float32(0.0)
     nits_sum = 0.0
+    beyond_sum = 0.0
     c709 = cp3 = c2020 = 0
 
     for y in range(height):
@@ -83,12 +121,17 @@ def analyze_frame(planes):
             # Gamut (pixels below 1 nit count as Rec.709)
             if nits < 1.0 or in_gamut(r, g, b, M_2020_to_709):
                 c709 += 1
-            elif in_gamut(r, g, b, M_2020_to_P3):
-                cp3 += 1
             else:
-                c2020 += 1
+                beyond_sum += beyond_709(r, g, b)
+                if in_gamut(r, g, b, M_2020_to_P3):
+                    cp3 += 1
+                else:
+                    c2020 += 1
 
-    return float(peak), nits_sum / total_px, c709 / total_px, cp3 / total_px, c2020 / total_px
+    c_out = cp3 + c2020
+    beyond = beyond_sum / c_out if c_out else 0.0
+
+    return float(peak), nits_sum / total_px, c709 / total_px, cp3 / total_px, c2020 / total_px, beyond
 
 
 def pick_worker_count(width, height):
@@ -103,7 +146,7 @@ def pick_worker_count(width, height):
 
 
 def analyze_video(v_path, per_second=False):
-    """Return rows of [time, peak, avg, r709, rp3, r2020] per sampled frame"""
+    """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709] per sampled frame"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None
     if sys.platform == "win32":
