@@ -42,7 +42,7 @@ def reference_ray_exit(d, vertices):
 def reference_analyze_frame(planes):
     """Original (pre-optimization) per-frame analysis"""
     rgb = np.stack([planes[2], planes[0], planes[1]],
-                   axis=-1).astype(np.float32) / 1023.0
+                   axis=-1).astype(np.float32) / 65535.0
     lin_rgb = pq_eotf(rgb)
 
     nits_map = np.dot(lin_rgb, Y_COEFF) * 10000.0
@@ -72,7 +72,7 @@ def reference_analyze_frame(planes):
 class TestAnalyzeFrame(unittest.TestCase):
     def test_random_pixels_match_reference_implementation(self):
         rng = np.random.default_rng(0)
-        planes = rng.integers(0, 1024, (3, 1000, 1000), dtype=np.uint16)
+        planes = rng.integers(0, 65536, (3, 1000, 1000), dtype=np.uint16)
 
         peak, avg, *ratios, beyond = analyze_frame(planes)
         e_peak, e_avg, *e_ratios, e_beyond = reference_analyze_frame(planes)
@@ -89,12 +89,12 @@ class TestAnalyzeFrame(unittest.TestCase):
         # Pure Rec.2020 primaries sit on the Rec.2020 boundary
         for c in range(3):
             planes = np.zeros((3, 4, 4), dtype=np.uint16)
-            planes[c] = 1023
+            planes[c] = 65535
             *_, beyond = analyze_frame(planes)
             self.assertAlmostEqual(beyond, 1.0, places=4)
 
         # Pixels inside Rec.709 don't contribute
-        *_, beyond = analyze_frame(np.full((3, 4, 4), 1023, dtype=np.uint16))
+        *_, beyond = analyze_frame(np.full((3, 4, 4), 65535, dtype=np.uint16))
         self.assertEqual(beyond, 0.0)
 
 

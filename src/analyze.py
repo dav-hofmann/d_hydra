@@ -42,8 +42,9 @@ M_2020_to_709 = (np.linalg.inv(rgb_to_xyz_matrix(GAMUT_709))
 M_2020_to_P3 = (np.linalg.inv(rgb_to_xyz_matrix(GAMUT_P3))
                 @ M_2020_to_XYZ).astype(np.float32)
 
-# Nits for every 10-bit PQ code value
-PQ_LUT_NITS = (pq_eotf(np.arange(1024) / 1023.0) * 10000.0).astype(np.float32)
+# Nits for every 16-bit PQ code value
+PQ_LUT_NITS = (pq_eotf(np.arange(65536) / 65535.0)
+               * 10000.0).astype(np.float32)
 
 
 @njit(nogil=True, cache=True)
@@ -94,7 +95,7 @@ def beyond_709(r, g, b):
 # --- Core analysis logic ---
 @njit(nogil=True, cache=True)
 def analyze_frame(planes):
-    """Return (peak, avg, r709, rp3, r2020, beyond709) for 10-bit gbrp planes of shape (3, H, W)
+    """Return (peak, avg, r709, rp3, r2020, beyond709) for 16-bit gbrp planes of shape (3, H, W)
 
     beyond709 is the mean beyond_709 of all pixels outside Rec.709 (0 if there are none)
     """
@@ -174,15 +175,16 @@ def analyze_video(v_path, per_second=False):
     frame_rate = Fraction(stream['avg_frame_rate'])
 
     # Build FFmpeg command
-    # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags
+    # Force HDR10 YUV->RGB conversion in case of missing/incorrect stream tags.
+    # Note: `flags=accurate_rnd+full_chroma_int` didn't change results, so we're not using it.
     filters = ['scale=in_color_matrix=bt2020:in_range=limited']
     if per_second:
         filters.insert(0, "fps=1")
 
+    # 16-bit output keeps swscale's YUV→RGB conversion from rounding to 10-bit RGB codes, which results in more inaccuracies.
     cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, '-vf', ','.join(filters),
-           '-pix_fmt', 'gbrp10le', '-f', 'rawvideo', 'pipe:1']
+           '-pix_fmt', 'gbrp16le', '-f', 'rawvideo', 'pipe:1']
 
-    # 10bit buffer size
     frame_bytes = width * height * 3 * 2
 
     results = []
