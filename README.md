@@ -27,7 +27,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 * **ffmpeg/ffprobe** (Must be installed and added to your system `PATH`).
 
-Download release builds or... run from source:
+Download [latest release](https://github.com/dav-hofmann/d_hydra/releases) or... run from source:
 
 ### Running from source
 
