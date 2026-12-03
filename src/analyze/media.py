@@ -6,10 +6,10 @@ from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 import numpy as np
 
-from gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
+from analyze.gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
 
 
-def subprocess_options():
+def get_subprocess_options():
     """Return (startupinfo, env) for running ffmpeg/ffprobe"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None

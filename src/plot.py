@@ -6,8 +6,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import FuncFormatter, MaxNLocator, MultipleLocator, PercentFormatter
 
-from i18n import _
-from pq import pq_inverse
+from i18n.i18n import _
+from analyze.pq import pq_inverse
 
 matplotlib.use("Agg")
 

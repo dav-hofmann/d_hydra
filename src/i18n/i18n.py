@@ -1,7 +1,7 @@
 import locale
 import os
 
-from translations_zh import ZH
+from i18n.translations_zh import ZH
 
 
 def _system_is_chinese():

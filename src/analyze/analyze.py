@@ -9,11 +9,11 @@ import numpy as np
 import psutil
 from numba import njit
 
-from gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
-from i18n import _
-from media import describe_mastering_display, detect_crop, pad_to_16_9, subprocess_options
-from pq import pq_eotf
-from yuv import CHROMA_SITING, Y_COEFF, chroma_taps, yuv_to_rgb
+from analyze.gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
+from i18n.i18n import _
+from analyze.media import describe_mastering_display, detect_crop, pad_to_16_9, get_subprocess_options
+from analyze.pq import pq_eotf
+from analyze.yuv import CHROMA_SITING, Y_COEFF, chroma_taps, yuv_to_rgb
 
 
 # --- Core color science constants ---
@@ -158,7 +158,7 @@ def pick_worker_count(width, height):
 def analyze_video(v_path, per_second=False, autocrop=False):
     """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709, d65_dist] per sampled frame,
     and a dict of descriptive video metadata"""
-    startupinfo, env = subprocess_options()
+    startupinfo, env = get_subprocess_options()
 
     # Get duration, resolution, frame rate, chroma siting and the first frame's HDR metadata
     probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0', '-read_intervals', '%+#1',

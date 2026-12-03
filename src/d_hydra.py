@@ -4,7 +4,7 @@ import csv
 import argparse
 import shutil
 
-from i18n import _
+from i18n.i18n import _
 
 
 # --- CLI ---
@@ -53,7 +53,7 @@ def run_main():
                    "Please make sure FFmpeg is installed and its bin directory is added to the PATH environment variable."))
 
     # No import at the top to keep CLI without analysis snappy
-    from analyze import analyze_video
+    from analyze.analyze import analyze_video
 
     results, metadata = analyze_video(v_path, args.per_second, args.autocrop)
 
