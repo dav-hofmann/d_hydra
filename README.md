@@ -8,10 +8,10 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 - **25x** faster for full analysis! (255s vs 10s for `Jolt.mkv`)
 - New metrics for a better assessment of overall vibrancy: "Average distance beyond Rec. 709", "Average distance from D65"
+- Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. 4K video, I saw ~21 min. for analysis per frame and ~7 min. with only one frame per second.)
 - English texts! (I kept Chinese though. It was updated by AI where I made changes in English.)
 - Added option `--autocrop`, which isn't standards conform but reflects the actual image content.
 - Subsampling is no longer offered as an option. Processing is now so fast that it is only limited by ffmpeg decoding and data transfer into Python, not our analysis.
-- Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
 - Configurable chart size/DPI.
 
 ### Bug fixes
