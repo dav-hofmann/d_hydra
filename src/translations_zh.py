@@ -12,6 +12,9 @@ ZH = {
         "每秒采样一次，而非逐帧分析 (速度更快)",
     "Crop letterboxes instead of padding to 16:9 (not standards conform)":
         "裁剪黑边，而非填充至 16:9 (不符合标准)",
+    "Chart width and height in pixels, and DPI (default: %(default)s)":
+        "图表宽度和高度 (像素) 及 DPI (默认: %(default)s)",
+    "--plot-size values must be positive": "--plot-size 的值必须为正数",
     "HDR video file, or CSV file with --plot-only": "HDR 视频文件，或配合 --plot-only 使用的 CSV 文件",
     "File not found: {}": "文件不存在: {}",
     "A CSV file can only be used with --plot-only. Please provide a video file.": "CSV 文件只能配合 --plot-only 使用！请提供视频文件。",

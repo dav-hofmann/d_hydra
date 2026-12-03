@@ -12,6 +12,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 - Added option `--autocrop`, which isn't standards conform but reflects the actual image content.
 - Subsampling is no longer offered as an option. Processing is now so fast that it is only limited by ffmpeg decoding and data transfer into Python, not our analysis.
 - Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. video, I saw ~41 min. for analysis per frame and ~6 min. with only one frame per second.)
+- Configurable chart size/DPI.
 
 ### Bug fixes
 

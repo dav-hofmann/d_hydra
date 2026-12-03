@@ -41,8 +41,9 @@ def format_timecode(seconds, pos=None):
     return f"{s // 3600}:{s % 3600 // 60:02}:{s % 60:02}"
 
 
-def plot_from_csv(csv_path):
-    PLOT_DPI = 150
+def plot_from_csv(csv_path, width, height, dpi):
+    # Layout is tuned for this DPI; the requested DPI is only written as metadata so text and lines keep their pixel size
+    RENDER_DPI = 150
     X_TICK_BINS = 18
     TIME_TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120,
                        300, 600, 900, 1800, 3600, 7200]
@@ -55,7 +56,7 @@ def plot_from_csv(csv_path):
 
         # No global sharex=True: plots 1 and 2 use time on the X axis, plot 3 uses APL percentage
         fig, (ax1, ax2, ax3) = plt.subplots(
-            3, 1, figsize=(14, 13), dpi=PLOT_DPI)
+            3, 1, figsize=(width / RENDER_DPI, height / RENDER_DPI), dpi=RENDER_DPI)
         ax2.sharex(ax1)  # Only plot 2 shares plot 1's time axis
         plt.subplots_adjust(hspace=0.2, top=0.92, bottom=0.055)
         input_name = os.path.basename(csv_path).removesuffix(".analysis.csv")
@@ -163,7 +164,7 @@ def plot_from_csv(csv_path):
                  bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 
         save_img = csv_path.replace('.csv', '.png')
-        plt.savefig(save_img, dpi=PLOT_DPI)
+        plt.savefig(save_img, dpi=RENDER_DPI, pil_kwargs={"dpi": (dpi, dpi)})
         plt.close(fig)
         print(_("\n[Done] Chart saved to: {}").format(save_img))
     except Exception as e:
