@@ -4,7 +4,7 @@ import sys
 import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.ticker import PercentFormatter
+from matplotlib.ticker import FuncFormatter, MaxNLocator, MultipleLocator, PercentFormatter
 
 from i18n import _
 from pq import pq_inverse
@@ -36,8 +36,16 @@ def max_decimate(t, series, n_buckets):
     return t[starts], [np.maximum.reduceat(y, starts) for y in series]
 
 
+def format_timecode(seconds, pos=None):
+    s = round(seconds)
+    return f"{s // 3600}:{s % 3600 // 60:02}:{s % 60:02}"
+
+
 def plot_from_csv(csv_path):
     PLOT_DPI = 150
+    X_TICK_BINS = 18
+    TIME_TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120,
+                       300, 600, 900, 1800, 3600, 7200]
     try:
         data = np.genfromtxt(csv_path, delimiter=',', skip_header=1)
         if data.ndim == 1:
@@ -72,11 +80,17 @@ def plot_from_csv(csv_path):
                          label=f"FALL | AvgFALL: {np.mean(avg):.0f} | MaxFALL: {np.max(avg):.0f}")
         ax1.plot(x, avg_pq, color='#4B0082', lw=0.6)
         ax1.set_xlim(t[0], t[-1])
+        # Smallest timecode-friendly step that keeps at most X_TICK_BINS intervals; shared with plot 2
+        span = t[-1] - t[0]
+        time_step = next((s for s in TIME_TICK_STEPS if span / s <= X_TICK_BINS),
+                         TIME_TICK_STEPS[-1])
+        ax1.xaxis.set_major_locator(MultipleLocator(time_step))
+        ax1.xaxis.set_major_formatter(FuncFormatter(format_timecode))
         ax1.set_yticks([pq_inverse(y) for y in y_ticks])
         ax1.set_yticklabels(y_ticks)
         ax1.set_ylim(0, 1)
         ax1.set_ylabel('Brightness (Nits)')
-        ax1.set_xlabel('Time (s)')
+        ax1.set_xlabel('Time (H:MM:SS)')
         ax1.grid(True, alpha=0.2)
         ax1.legend(loc='upper right')
 
@@ -98,7 +112,7 @@ def plot_from_csv(csv_path):
         ax2.set_ylim(0, 1)
         ax2.yaxis.set_major_formatter(PercentFormatter(xmax=1))
         ax2.set_ylabel('Gamut coverage')
-        ax2.set_xlabel('Time (s)')
+        ax2.set_xlabel('Time (H:MM:SS)')
         ax2.grid(True, alpha=0.2)
         ax2.legend(loc='upper right')
 
@@ -131,6 +145,8 @@ def plot_from_csv(csv_path):
         ax3.hist(apl_data, bins=100, range=(0, 100), color='#32CD32',
                  alpha=0.7, edgecolor='white', linewidth=0.5)
         ax3.set_xlim(0, 100)
+        ax3.xaxis.set_major_locator(MaxNLocator(
+            nbins=X_TICK_BINS, steps=[1, 2, 2.5, 5, 10]))
         ax3.set_xlabel(apl_xlabel)
         ax3.set_ylabel('Frame Count')
         ax3.grid(True, alpha=0.2)
