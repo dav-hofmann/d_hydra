@@ -12,7 +12,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description=_(
         "Analyze brightness, gamut and APL of HDR (PQ) videos."))
     parser.add_argument("--autocrop", action="store_true",
-                        help=_("Crop possible letterboxes instead of padding to 16:9"))
+                        help=_("Crop possible letterboxes (unless they are variable, Nolan-style - in which case the smallest out of 64 analyzed frames is used) instead of padding to 16:9"))
     parser.add_argument("--per-second", action="store_true",
                         help=_("Sample once per second instead of every frame"))
     parser.add_argument("--plot-only", action="store_true",
