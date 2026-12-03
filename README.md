@@ -60,6 +60,10 @@ Most things can be interpreted with knowledge of industry terminology. But the f
 
 All pixels of a video could lie outside of Rec.709 but still only barely. So this is an average of how far outside the gamut the pixels that are outside are. 0% = At edge of Rec.709, 100% = At edge of Rec.2020.
 
+### Why is MaxCLL much higher than in the video metadata?
+
+Chroma sub-sampling (i.e. going from 4:4:4 to 4:2:0) and compression can increase the brightness of highly saturated pixels pretty drastically.
+
 ## Development
 
 - Download [Jolt.mkv](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI) (Try https://kodi.wiki/view/Samples if the link is broken) into the root directory for running tests or working with the committed reference analysis (which is based on `--autocrop`).
