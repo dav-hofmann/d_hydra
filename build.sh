@@ -1,2 +1,4 @@
 #!/bin/bash
-uv run pyinstaller --onefile --name "d_hydra" src/d_hydra.py
+set -euo pipefail
+
+uv run pyinstaller d_hydra.spec

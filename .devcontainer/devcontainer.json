@@ -6,6 +6,9 @@
     },
     "ghcr.io/va-h/devcontainers-features/uv:1": {}
   },
+  "containerEnv": {
+    "UV_PROJECT_ENVIRONMENT": "/home/vscode/.venv"
+  },
   "postCreateCommand": "uv sync",
   "mounts": [
     {
@@ -18,7 +21,7 @@
     "vscode": {
       "settings": {
         "terminal.integrated.defaultProfile.linux": "zsh",
-        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
+        "python.defaultInterpreterPath": "/home/vscode/.venv/bin/python"
       },
       "extensions": [
         "eamodio.gitlens"
