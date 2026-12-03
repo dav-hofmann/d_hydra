@@ -48,7 +48,13 @@ def plot_from_csv(csv_path, width, height, dpi):
     TIME_TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120,
                        300, 600, 900, 1800, 3600, 7200]
     try:
-        data = np.genfromtxt(csv_path, delimiter=',', skip_header=1)
+        with open(csv_path) as f:
+            lines = f.read().splitlines()
+        # Metadata is stored as leading "# Key: Value" lines
+        metadata = dict(line.removeprefix("#").strip().partition(": ")[::2]
+                        for line in lines if line.startswith("#"))
+        data = np.genfromtxt([line for line in lines if not line.startswith("#")],
+                             delimiter=',', skip_header=1)
         if data.ndim == 1:
             data = data.reshape(1, -1)
         t, peak, avg, r709, rp3, r2020, *extra = data.T
@@ -64,11 +70,20 @@ def plot_from_csv(csv_path, width, height, dpi):
         fig.suptitle(f"HDR Analysis: {input_name}",
                      fontsize=12, y=0.96, verticalalignment='center')
 
-        # One min/max pair per horizontal pixel of the time axes
-        n_buckets = max(1, int(ax1.bbox.width))
-
         # Per-second sampling uses steps of 1s, so row indices are only frame numbers when every frame was analyzed
         every_frame = len(t) < 2 or t[1] - t[0] < 1.0
+
+        mastering = metadata.pop("Mastering Display", None)
+        info = [f"Frames: {len(t)}" if every_frame else f"Samples: {len(t)} (1/s)",
+                *(f"{key}: {value}" for key, value in metadata.items())]
+        info_text = ", ".join(info)
+        if mastering:
+            info_text += f"\nMastering Display: {mastering}"
+        fig.text(0.03, 0.96, info_text,
+                 fontsize=9, verticalalignment='center', horizontalalignment='left')
+
+        # One min/max pair per horizontal pixel of the time axes
+        n_buckets = max(1, int(ax1.bbox.width))
 
         # Plot 1: brightness (PQ axis)
         y_ticks = [0, 0.1, 1, 10, 50, 100, 203, 500, 1000, 4000, 10000]

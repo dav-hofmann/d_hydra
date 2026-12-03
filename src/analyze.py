@@ -208,8 +208,40 @@ def pad_to_16_9(width, height):
     return w, h, (w - width) // 2, (h - height) // 2
 
 
+def describe_mastering_display(side_data_list):
+    """Describe the mastering display metadata of a frame's side data, or None if there is none"""
+    PRIMARIES_TOLERANCE = 0.005
+    NAMED_GAMUTS = {"BT.709": GAMUT_709,
+                    "Display P3": GAMUT_P3, "BT.2020": GAMUT_2020}
+    UNKNOWN = "Color space unknown"
+
+    mdm = next((d for d in side_data_list if d.get('side_data_type')
+               == "Mastering display metadata"), None)
+    if mdm is None or 'min_luminance' not in mdm:
+        return None
+
+    def value(key):
+        return float(Fraction(mdm[key]))
+
+    text = "min: {:.4f} cd/m2, max: {:g} cd/m2".format(
+        value('min_luminance'), value('max_luminance'))
+    if 'red_x' not in mdm:
+        return f"{text} - {UNKNOWN}"
+
+    primaries = np.array([[value(f"{c}_x"), value(f"{c}_y")]
+                         for c in ("red", "green", "blue")])
+    white = np.array([value('white_point_x'), value('white_point_y')])
+    name = next((n for n, gamut in NAMED_GAMUTS.items()
+                 if np.allclose(primaries, gamut, atol=PRIMARIES_TOLERANCE)
+                 and np.allclose(white, D65, atol=PRIMARIES_TOLERANCE)),
+                UNKNOWN)
+
+    return f"{text} - {name}"
+
+
 def analyze_video(v_path, per_second=False, autocrop=False):
-    """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709, d65_dist] per sampled frame"""
+    """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709, d65_dist] per sampled frame,
+    and a dict of descriptive video metadata"""
     # Hide console window on Windows (STARTUPINFO only exists there)
     startupinfo = None
     if sys.platform == "win32":
@@ -226,9 +258,10 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         else:
             env['LD_LIBRARY_PATH'] = orig
 
-    # Get duration, resolution, frame rate and chroma siting
-    probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0',
-                 '-show_entries', 'stream=width,height,avg_frame_rate,chroma_location:format=duration', '-of', 'json', v_path]
+    # Get duration, resolution, frame rate, chroma siting and the first frame's HDR metadata
+    probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0', '-read_intervals', '%+#1',
+                 '-show_entries', 'stream=width,height,avg_frame_rate,chroma_location:format=duration:frame_side_data',
+                 '-of', 'json', v_path]
     probe = json.loads(subprocess.check_output(
         probe_cmd, startupinfo=startupinfo, env=env))
     total_duration = float(probe['format']['duration'])
@@ -246,6 +279,19 @@ def analyze_video(v_path, per_second=False, autocrop=False):
                            total_duration, startupinfo, env)
     else:
         pad = pad_to_16_9(width, height)
+
+    metadata = {"Resolution": f"{width}x{height}"}
+    if crop:
+        crop_w, crop_h, crop_x, crop_y = crop
+        metadata["Crop"] = (f"B={height - crop_h - crop_y}, T={crop_y}, "
+                            f"R={width - crop_w - crop_x}, L={crop_x}")
+    elif autocrop:
+        metadata["Crop"] = "none"
+    if pad:
+        metadata["Padded to 16:9"] = "{}x{}".format(*pad[:2])
+    first_frame = next(iter(probe.get('frames', [])), {})
+    metadata["Mastering Display"] = describe_mastering_display(
+        first_frame.get('side_data_list', [])) or "Color space unknown"
 
     # Build FFmpeg command
     # Raw YUV is converted to RGB by yuv_to_rgb, as swscale's limited-range conversion reads ~2% low in nits.
@@ -324,4 +370,4 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         while pending:
             collect(pending.popleft())
 
-    return results
+    return results, metadata

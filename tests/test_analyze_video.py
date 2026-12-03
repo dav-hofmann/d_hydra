@@ -128,7 +128,13 @@ class TestAnalyzeJolt(unittest.TestCase):
 
         expected = np.genfromtxt(REFERENCE, delimiter=",", skip_header=1)
 
-        actual = np.array(analyze_video(VIDEO))
+        rows, metadata = analyze_video(VIDEO)
+        actual = np.array(rows)
+
+        self.assertEqual(metadata, {
+            "Resolution": "3840x2160",
+            "Mastering Display": "min: 0.0050 cd/m2, max: 1000 cd/m2 - BT.2020",
+        })
 
         self.assertEqual(actual.shape, expected.shape)
         t, peak, avg, ratios, beyond, dist = actual[:, 0], actual[:, 1], actual[:,
@@ -161,7 +167,8 @@ class TestAnalyzeFraming(unittest.TestCase):
         self.assertTrue(shutil.which("ffmpeg") and shutil.which(
             "ffprobe"), "FFmpeg not installed")
 
-        rows = np.array(analyze_video(os.path.join(DATA, name), **kwargs))
+        rows = np.array(analyze_video(
+            os.path.join(DATA, name), **kwargs)[0])
         peak, avg = rows[:, 1], rows[:, 2]
 
         self.assertEqual(len(rows), 2)

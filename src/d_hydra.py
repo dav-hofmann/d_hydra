@@ -55,10 +55,11 @@ def run_main():
     # No import at the top to keep CLI without analysis snappy
     from analyze import analyze_video
 
-    results = analyze_video(v_path, args.per_second, args.autocrop)
+    results, metadata = analyze_video(v_path, args.per_second, args.autocrop)
 
     csv_fn = v_path + ".analysis.csv"
     with open(csv_fn, 'w', newline='') as f:
+        f.writelines(f"# {key}: {value}\n" for key, value in metadata.items())
         csv.writer(f).writerows(
             [['Time', 'Peak', 'Avg', 'R709', 'RP3', 'R2020', 'Beyond709', 'D65Dist']] + results)
 
