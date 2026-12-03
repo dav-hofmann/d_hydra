@@ -49,11 +49,11 @@ def plot_from_csv(csv_path):
         fig, (ax1, ax2, ax3) = plt.subplots(
             3, 1, figsize=(14, 13), dpi=PLOT_DPI)
         ax2.sharex(ax1)  # Only plot 2 shares plot 1's time axis
-        # Hide plot 1's tick labels for tidiness
-        plt.setp(ax1.get_xticklabels(), visible=False)
-        plt.subplots_adjust(hspace=0.2, top=0.92)
+        plt.subplots_adjust(hspace=0.2, top=0.92, bottom=0.055)
         input_name = os.path.basename(csv_path).removesuffix(".analysis.csv")
-        fig.suptitle(f"HDR Analysis: {input_name}", fontsize=12)
+        # Vertically centered in the padding above the top axes
+        fig.suptitle(f"HDR Analysis: {input_name}",
+                     fontsize=12, y=0.96, verticalalignment='center')
 
         # One min/max pair per horizontal pixel of the time axes
         n_buckets = max(1, int(ax1.bbox.width))
@@ -76,6 +76,7 @@ def plot_from_csv(csv_path):
         ax1.set_yticklabels(y_ticks)
         ax1.set_ylim(0, 1)
         ax1.set_ylabel('Brightness (Nits)')
+        ax1.set_xlabel('Time (s)')
         ax1.grid(True, alpha=0.2)
         ax1.legend(loc='upper right')
 
