@@ -12,13 +12,11 @@ from numba import njit
 
 from i18n import _
 from pq import pq_eotf
+from yuv import CHROMA_SITING, Y_COEFF, chroma_taps, yuv_to_rgb
 
 
 # --- Core color science constants ---
-# Rec.2020 luminance coefficients
-Y_COEFF = np.array([0.262700, 0.677998, 0.059302])
 Y_R, Y_G, Y_B = Y_COEFF.astype(np.float32)
-KR, KG, KB = Y_COEFF.tolist()
 
 # Gamut primaries (CIE xy)
 GAMUT_709 = np.array([[0.64, 0.33], [0.30, 0.60], [0.15, 0.06]])
@@ -45,55 +43,6 @@ M_2020_to_P3 = np.linalg.inv(rgb_to_xyz_matrix(GAMUT_P3)) @ M_2020_to_XYZ
 # Nits for every 16-bit PQ code value
 PQ_LUT_NITS = (pq_eotf(np.arange(65536) / 65535.0)
                * 10000.0).astype(np.float32)
-
-# Chroma sample position relative to the top-left luma sample of its 2x2 block, in luma pixels (x, y)
-CHROMA_SITING = {'left': (0.0, 0.5), 'center': (0.5, 0.5), 'topleft': (0.0, 0.0),
-                 'top': (0.5, 0.0), 'bottomleft': (0.0, 1.0), 'bottom': (0.5, 1.0)}
-
-
-def chroma_taps(n, offset):
-    """Bilinear chroma sample indices (i0, i1) and weight of i1 for each of n luma positions"""
-    pos = (np.arange(n) - offset) / 2
-    i0 = np.floor(pos)
-    weight = pos - i0
-    last = (n + 1) // 2 - 1
-    return np.clip(i0, 0, last).astype(np.int64), np.clip(i0 + 1, 0, last).astype(np.int64), weight
-
-
-@njit(nogil=True, cache=True)
-def bilinear(plane, y0, y1, wy, x0, x1, wx):
-    # Float conversion first, as differences of unsigned samples would wrap around
-    a, b = float(plane[y0, x0]), float(plane[y0, x1])
-    c, d = float(plane[y1, x0]), float(plane[y1, x1])
-    top = a + wx * (b - a)
-    bottom = c + wx * (d - c)
-    return top + wy * (bottom - top)
-
-
-@njit(nogil=True, cache=True)
-def yuv_to_rgb(y_plane, u_plane, v_plane, taps_y, taps_x, out):
-    """Convert limited-range 10-bit 4:2:0 BT.2020 NCL planes into 16-bit gbrp planes"""
-    height, width = y_plane.shape
-    y0s, y1s, wys = taps_y
-    x0s, x1s, wxs = taps_x
-
-    for y in range(height):
-        y0, y1, wy = y0s[y], y1s[y], wys[y]
-        for x in range(width):
-            x0, x1, wx = x0s[x], x1s[x], wxs[x]
-            luma = (y_plane[y, x] - 64) / 876.0
-            cb = (bilinear(u_plane, y0, y1, wy, x0, x1, wx) - 512) / 896.0
-            cr = (bilinear(v_plane, y0, y1, wy, x0, x1, wx) - 512) / 896.0
-
-            r = luma + 2 * (1 - KR) * cr
-            b = luma + 2 * (1 - KB) * cb
-            g = (luma - KR * r - KB * b) / KG
-
-            out[0, y, x] = int(min(max(g, 0.0), 1.0) * 65535 + 0.5)
-            out[1, y, x] = int(min(max(b, 0.0), 1.0) * 65535 + 0.5)
-            out[2, y, x] = int(min(max(r, 0.0), 1.0) * 65535 + 0.5)
-
-    return out
 
 
 @njit(nogil=True, cache=True)
@@ -197,7 +146,7 @@ def pick_worker_count(width, height):
 
 
 def detect_crop(v_path, width, height, duration, startupinfo, env):
-    """Return the active picture area (w, h, x, y) excluding black bars, or None if there are none"""
+    """Return the active picture area (w, h, x, y) excluding letterboxes, or None if there are none"""
     SAMPLES = 64
 
     # Each sample seeks to and decodes a single keyframe, so cost doesn't grow with video length.
@@ -275,7 +224,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     siting_x, siting_y = CHROMA_SITING.get(
         stream.get('chroma_location'), CHROMA_SITING['left'])
 
-    # Black bars are either cropped (opt-in) or the frame is padded to 16:9 for the spec's full-frame MaxFALL
+    # Letterboxes are either cropped (opt-in) or the frame is padded to 16:9 for the spec's full-frame MaxFALL
     crop = pad = None
     if autocrop:
         crop = detect_crop(v_path, width, height,
@@ -302,7 +251,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     taps_y = chroma_taps(height, siting_y)
     taps_x = chroma_taps(width, siting_x)
 
-    # Padding bars are black (0 nits, counted as Rec.709), so they're accounted for without processing them
+    # Letterboxes are black (0 nits, counted as Rec.709), so they're accounted for without processing them
     picture_fraction = luma_px / (pad[0] * pad[1]) if pad else 1.0
 
     def analyze(data):
@@ -326,7 +275,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     print(_("\n>>> Starting analysis: {}").format(os.path.basename(v_path)))
     print(_("    Mode: native {}x{}").format(width, height))
     if crop:
-        print(_("    Cropped black bars: {}x{} at ({}, {})").format(*crop))
+        print(_("    Cropped letterboxes: {}x{} at ({}, {})").format(*crop))
     if pad:
         print(_("    Padded to 16:9: {}x{}").format(*pad[:2]))
     print("-" * 60)

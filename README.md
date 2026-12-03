@@ -44,7 +44,7 @@ uv run src/d_hydra.py --plot-only CSV
 ```
 
 * `--per-second`: Sample only once per second. By default, every frame is analyzed.
-* `--autocrop`: Crop black bars instead of padding to 16:9. Not standards conform.
+* `--autocrop`: Crop letterboxes (if they exist) instead of padding to 16:9. Not standards conform.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
 
 **Result**:

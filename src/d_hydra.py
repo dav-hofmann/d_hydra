@@ -16,7 +16,7 @@ def parse_args():
     parser.add_argument("--per-second", action="store_true",
                         help=_("Sample once per second instead of every frame (faster)"))
     parser.add_argument("--autocrop", action="store_true",
-                        help=_("Crop black bars instead of padding to 16:9 (not standards conform)"))
+                        help=_("Crop letterboxes instead of padding to 16:9 (not standards conform)"))
     parser.add_argument("input", help=_(
         "HDR video file, or CSV file with --plot-only"))
 
