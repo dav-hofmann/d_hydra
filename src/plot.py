@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 import matplotlib
@@ -36,6 +37,20 @@ def max_decimate(t, series, n_buckets):
     return t[starts], [np.maximum.reduceat(y, starts) for y in series]
 
 
+def wrap_text_to_width(text, max_width, renderer):
+    """Greedily wrap text so each line fits max_width pixels, breaking after spaces, dots, dashes or underscores"""
+    tokens = re.findall(r"[^ ._-]*[ ._-]?", text.get_text())
+    lines, line = [], ""
+    for token in filter(None, tokens):
+        text.set_text(line + token)
+        if line and text.get_window_extent(renderer).width > max_width:
+            lines.append(line.rstrip())
+            line = token
+        else:
+            line += token
+    text.set_text("\n".join([*lines, line.rstrip()]))
+
+
 def format_timecode(seconds, pos=None):
     s = round(seconds)
     return f"{s // 3600}:{s % 3600 // 60:02}:{s % 60:02}"
@@ -66,9 +81,6 @@ def plot_from_csv(csv_path, width, height, dpi):
         ax2.sharex(ax1)  # Only plot 2 shares plot 1's time axis
         plt.subplots_adjust(hspace=0.2, top=0.92, bottom=0.055)
         input_name = os.path.basename(csv_path).removesuffix(".analysis.csv")
-        # Vertically centered in the padding above the top axes
-        fig.suptitle(f"HDR Analysis: {input_name}",
-                     fontsize=12, y=0.96, verticalalignment='center')
 
         # Per-second sampling uses steps of 1s, so row indices are only frame numbers when every frame was analyzed
         every_frame = len(t) < 2 or t[1] - t[0] < 1.0
@@ -79,8 +91,32 @@ def plot_from_csv(csv_path, width, height, dpi):
         info_text = ", ".join(info)
         if mastering:
             info_text += f"\nMastering Display: {mastering}"
-        fig.text(0.03, 0.96, info_text,
-                 fontsize=9, verticalalignment='center', horizontalalignment='left')
+        info_artist = fig.text(0.03, 0.96, info_text,
+                               fontsize=9, verticalalignment='center', horizontalalignment='left')
+
+        # Vertically centered in the padding above the top axes, wrapped so it stays clear of the info text
+        renderer = fig.canvas.get_renderer()
+        title = fig.suptitle(f"HDR Analysis: {input_name}",
+                             fontsize=12, y=0.96, verticalalignment='center')
+        fig_width, fig_height = fig.bbox.width, fig.bbox.height
+        gap = 0.02 * fig_width
+        margin = 0.03 * fig_width  # Same as the info text's left margin
+        info_right = info_artist.get_window_extent(renderer).x1
+        if title.get_window_extent(renderer).x0 < info_right + gap:
+            # Center in the space right of the info text instead of the whole figure
+            title.set_x(
+                (info_right + gap + fig_width - margin) / 2 / fig_width)
+            wrap_text_to_width(title, fig_width -
+                               info_right - gap - margin, renderer)
+
+        # Push the axes down if the wrapped title doesn't fit in the header with some padding
+        header_height = max(title.get_window_extent(renderer).height,
+                            info_artist.get_window_extent(renderer).height) + 2 * gap
+        if header_height > (1 - fig.subplotpars.top) * fig_height:
+            header_center = 1 - header_height / 2 / fig_height
+            plt.subplots_adjust(top=1 - header_height / fig_height)
+            title.set_y(header_center)
+            info_artist.set_y(header_center)
 
         # One min/max pair per horizontal pixel of the time axes
         n_buckets = max(1, int(ax1.bbox.width))
