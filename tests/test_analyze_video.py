@@ -46,6 +46,7 @@ def reference_analyze_frame(planes):
     lin_rgb = pq_eotf(rgb)
 
     nits_map = np.dot(lin_rgb, Y_COEFF) * 10000.0
+    max_rgb_map = np.max(lin_rgb, axis=-1) * 10000.0
     total_px = nits_map.size
 
     bright_lin = lin_rgb[nits_map >= 1.0]
@@ -66,7 +67,7 @@ def reference_analyze_frame(planes):
     beyond = np.mean(np.clip((1 - t709) / (t2020 - t709), 0, 1)
                      ) if len(d) else 0.0
 
-    return np.max(nits_map), np.mean(nits_map), c709 / total_px, cp3 / total_px, c2020 / total_px, beyond
+    return np.max(max_rgb_map), np.mean(max_rgb_map), c709 / total_px, cp3 / total_px, c2020 / total_px, beyond
 
 
 class TestAnalyzeFrame(unittest.TestCase):

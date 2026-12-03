@@ -15,6 +15,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 ### Bug fixes
 
+- MaxCLL/MaxFALL was calculated based on luminance, not max RGB value.
 - Time-wise sampling bug - fixed 0.0416s was used, which is about 0.16% shorter than 1/24, so a 2-hour 24 fps video ends up about 11.5s short. (We now based things on `avg_frame_rate` with `ffprobe`.)
 - Having ffmpeg output 10 bit RGB caused slight inaccuracies. We use 16 bit now. (Not only more accurate but also faster.)
 - A BT.2020 matrix error led to slightly distorted results for gamut coverage figures.

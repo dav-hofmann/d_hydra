@@ -112,12 +112,13 @@ def analyze_frame(planes):
             b = PQ_LUT_NITS[planes[1, y, x]]
             r = PQ_LUT_NITS[planes[2, y, x]]
 
-            # Brightness (full frame, denominator includes black bars)
-            nits = Y_R * r + Y_G * g + Y_B * b
-            peak = max(peak, nits)
-            nits_sum += nits
+            # Brightness as max(R, G, B) per CTA-861.3 MaxCLL/MaxFALL (full frame, denominator includes black bars)
+            max_rgb = max(r, g, b)
+            peak = max(peak, max_rgb)
+            nits_sum += max_rgb
 
-            # Gamut (pixels below 1 nit count as Rec.709)
+            # Gamut (pixels below 1 nit luminance count as Rec.709)
+            nits = Y_R * r + Y_G * g + Y_B * b
             if nits < 1.0 or in_gamut(r, g, b, M_2020_to_709):
                 c709 += 1
             else:
