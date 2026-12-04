@@ -67,6 +67,27 @@ def detect_crop(v_path, width, height, duration, startupinfo, env):
     return w, h, x1, y1
 
 
+def find_keyframe(v_path, t, startupinfo, env):
+    """Return the timestamp of the first video keyframe at or after t (both absolute, in seconds),
+    or None if there is none within the search window"""
+    SEARCH_WINDOW = 20
+    # Reading seeks by decode timestamp, which precedes a keyframe's presentation timestamp with B-frames
+    LOOKBEHIND = 2
+
+    # Only demuxes, so it's cheap. -read_intervals uses absolute timestamps (no start_time offset).
+    cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0', '-read_intervals', f"{t - LOOKBEHIND:.6f}%{t + SEARCH_WINDOW:.6f}",
+           '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', v_path]
+    output = subprocess.check_output(
+        cmd, text=True, startupinfo=startupinfo, env=env)
+
+    for line in output.splitlines():
+        pts_time, flags = line.split(',')[:2]
+        if 'K' in flags and pts_time != 'N/A' and float(pts_time) >= t:
+            return float(pts_time)
+
+    return None
+
+
 def pad_to_16_9(width, height):
     """Return the centered 16:9 padding (w, h, x, y) for the given size, or None if it already is 16:9"""
     if width * 9 > height * 16:

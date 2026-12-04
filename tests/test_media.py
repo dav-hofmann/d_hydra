@@ -1,6 +1,29 @@
-from analyze.media import describe_letterboxes
+from analyze.media import describe_letterboxes, find_keyframe
+import os
+import shutil
 import unittest
 from unittest.mock import patch
+
+SEGMENTS_TS = os.path.join(os.path.dirname(
+    os.path.abspath(__file__)), "data", "segments.ts")
+
+
+class TestFindKeyframe(unittest.TestCase):
+    """segments.ts starts at 1.483333s and has a keyframe every 1.25s (see test_analyze_video)"""
+
+    def setUp(self):
+        self.assertTrue(shutil.which("ffprobe"), "FFmpeg not installed")
+
+    def test_finds_next_keyframe(self):
+        self.assertAlmostEqual(find_keyframe(
+            SEGMENTS_TS, 3.0, None, None), 3.983333, places=5)
+
+    def test_keyframe_at_target_is_included(self):
+        self.assertAlmostEqual(find_keyframe(
+            SEGMENTS_TS, 2.733333, None, None), 2.733333, places=5)
+
+    def test_none_after_last_keyframe(self):
+        self.assertIsNone(find_keyframe(SEGMENTS_TS, 9.0, None, None))
 
 
 # Side names are translated, so the system locale must not affect the expected strings

@@ -3,6 +3,7 @@ from analyze.pq import pq_eotf
 import os
 import shutil
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -86,6 +87,36 @@ class TestAnalyzeFraming(unittest.TestCase):
 
     def test_autocrop_does_not_pad(self):
         self.assert_frames("pad_needed.mkv", 1, autocrop=True)
+
+
+class TestAnalyzeSegments(unittest.TestCase):
+    """Decoding in parallel segments must match decoding in a single FFmpeg process.
+    segments.ts is MPEG-TS (no seek index) with a 1.483333s start time and a keyframe every 1.25s,
+    so evenly spaced seek targets land mid-GOP. Generated via
+    ffmpeg -f lavfi -i "testsrc2=size=64x36:rate=24:duration=8,format=yuv420p10le" -c:v libx265
+    -x265-params keyint=30:min-keyint=30:scenecut=0:bframes=3 -f mpegts
+    """
+    VIDEO = os.path.join(DATA, "segments.ts")
+
+    def analyze(self, segments, **kwargs):
+        with patch("analyze.analyze_video.psutil.cpu_count", return_value=segments):
+            return np.array(analyze_video(self.VIDEO, **kwargs)[0])
+
+    def assert_segments_match_single(self, **kwargs):
+        self.assertTrue(shutil.which("ffmpeg") and shutil.which(
+            "ffprobe"), "FFmpeg not installed")
+
+        single = self.analyze(1, **kwargs)
+        segmented = self.analyze(4, **kwargs)
+
+        self.assertEqual(segmented.shape, single.shape)
+        np.testing.assert_array_equal(segmented, single)
+
+    def test_every_frame(self):
+        self.assert_segments_match_single()
+
+    def test_per_second(self):
+        self.assert_segments_match_single(per_second=True)
 
 
 if __name__ == "__main__":
