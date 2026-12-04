@@ -4,6 +4,8 @@ ZH = {
     # Plotting
     "\n[Done] Chart saved to: {}": "\n[完成] 图表已保存至: {}",
     "Failed to parse CSV: {}": "解析 CSV 失败: {}",
+    "    Forwarding ffmpeg warnings/errors (each is only logged once, might actually occur many times)...": "    转发 ffmpeg 警告/错误（每条只记录一次，可能实际上发生多次）...",
+    "    ffmpeg fell back to software decoding": "    ffmpeg 回退至软件解码",
 
     # CLI
     "Analyze brightness, gamut and APL of HDR (PQ) videos.": "分析 HDR (PQ) 视频的亮度、色域和 APL。",
@@ -36,6 +38,7 @@ ZH = {
     "    Cropped letterboxes: {}x{} ({} removed)": "    已裁剪黑边: {}x{} (移除 {})",
     "    Padded to 16:9: {}x{} ({} added)": "    已填充至 16:9: {}x{} (添加 {})",
     "    Falling back to software decoding": "    回退至软件解码",
+    "Forwarding ffmpeg warnings/errors...": "转发 ffmpeg 警告/错误...",
     "top": "上",
     "bottom": "下",
     "left": "左",

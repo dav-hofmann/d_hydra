@@ -1,7 +1,7 @@
-from analyze.analyze_frame import M_2020_to_XYZ, analyze_frame
+from analyze.analyze_frame import M_2020_to_XYZ, analyze_frame, analyze_yuv
 from analyze.gamut import D65, GAMUT_709, GAMUT_P3, GAMUT_2020
 from analyze.pq import pq_eotf
-from analyze.yuv import Y_COEFF
+from analyze.yuv import Y_COEFF, chroma_taps, yuv_to_rgb
 import unittest
 
 import numpy as np
@@ -111,6 +111,21 @@ class TestAnalyzeFrame(unittest.TestCase):
         # Gray sits at D65
         *_, dist = analyze_frame(np.full((3, 4, 4), 50000, dtype=np.uint16))
         self.assertAlmostEqual(dist, 0.0, places=4)
+
+
+class TestAnalyzeYuv(unittest.TestCase):
+    def test_matches_converted_analysis(self):
+        rng = np.random.default_rng(0)
+        height, width = 101, 203
+        y_plane = rng.integers(0, 1024, (height, width), dtype=np.uint16)
+        u_plane, v_plane = rng.integers(
+            0, 1024, (2, (height + 1) // 2, (width + 1) // 2), dtype=np.uint16)
+        taps_y, taps_x = chroma_taps(height, 0.5), chroma_taps(width, 0.0)
+
+        planes = yuv_to_rgb(y_plane, u_plane, v_plane, taps_y, taps_x,
+                            np.empty((3, height, width), dtype=np.uint16))
+        self.assertEqual(analyze_yuv(y_plane, u_plane, v_plane, taps_y, taps_x),
+                         analyze_frame(planes))
 
 
 if __name__ == "__main__":

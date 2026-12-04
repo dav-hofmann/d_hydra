@@ -11,17 +11,17 @@ import numpy as np
 import psutil
 
 from i18n.i18n import _
-from analyze.analyze_frame import analyze_frame
+from analyze.analyze_frame import analyze_yuv
 from analyze.media import describe_letterboxes, describe_mastering_display, detect_crop, pad_to_16_9, get_subprocess_options
-from analyze.yuv import CHROMA_SITING, chroma_taps, yuv_to_rgb
+from analyze.yuv import CHROMA_SITING, chroma_taps
 
 
 def pick_worker_count(width, height):
     """Number of frames to analyze concurrently, bounded by available RAM and CPU count"""
     RAM_BUDGET_FRACTION = 0.75
 
-    # Each in-flight frame holds its raw 10-bit 4:2:0 buffer and the converted 16-bit RGB planes
-    frame_cost = width * height * (3 + 6)
+    # Each in-flight frame holds its raw 10-bit 4:2:0 buffer
+    frame_cost = width * height * 3
     budget = psutil.virtual_memory().available * RAM_BUDGET_FRACTION
 
     return max(1, min(os.cpu_count() or 1, int(budget // frame_cost)))
@@ -69,7 +69,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         first_frame.get('side_data_list', [])) or "Color space unknown"
 
     # Build FFmpeg command
-    # Raw YUV is converted to RGB by yuv_to_rgb, as swscale's limited-range conversion reads ~2% low in nits.
+    # Raw YUV is converted to RGB by analyze_yuv, as swscale's limited-range conversion reads ~2% low in nits.
     # The conversion always assumes HDR10 (BT.2020 NCL, limited range) in case of missing/incorrect stream tags.
     filters = []
     if per_second:
@@ -114,13 +114,11 @@ def analyze_video(v_path, per_second=False, autocrop=False):
 
     def analyze(data):
         raw = np.frombuffer(data, dtype=np.uint16)
-        planes = yuv_to_rgb(raw[:luma_px].reshape(height, width),
-                            raw[luma_px:luma_px +
-                                chroma_px].reshape(chroma_h, chroma_w),
-                            raw[luma_px +
-                                chroma_px:].reshape(chroma_h, chroma_w),
-                            taps_y, taps_x, np.empty((3, height, width), dtype=np.uint16))
-        peak, avg, r709, rp3, r2020, beyond, dist = analyze_frame(planes)
+        peak, avg, r709, rp3, r2020, beyond, dist = analyze_yuv(
+            raw[:luma_px].reshape(height, width),
+            raw[luma_px:luma_px + chroma_px].reshape(chroma_h, chroma_w),
+            raw[luma_px + chroma_px:].reshape(chroma_h, chroma_w),
+            taps_y, taps_x)
         return (peak, avg * picture_fraction, 1 - (1 - r709) * picture_fraction,
                 rp3 * picture_fraction, r2020 * picture_fraction, beyond, dist * picture_fraction)
 
@@ -158,9 +156,10 @@ def analyze_video(v_path, per_second=False, autocrop=False):
                            'hwaccel initialisation returned error')
     seen_logs = set()
     hw_fallback_logged = False
+    log_forwarded = False
 
     def forward_log(stderr):
-        nonlocal hw_fallback_logged
+        nonlocal hw_fallback_logged, log_forwarded
         for raw_line in stderr:
             line = raw_line.decode(errors='replace').rstrip()
             is_fallback = any(marker in line for marker in HW_FALLBACK_MARKERS)
@@ -175,10 +174,14 @@ def analyze_video(v_path, per_second=False, autocrop=False):
                 seen_logs.add(key)
 
                 if is_forwarded:
+                    if not log_forwarded:
+                        log_forwarded = True
+                        print(_("    Forwarding ffmpeg warnings/errors (each is only logged once, might actually occur many times)..."),
+                              file=sys.stderr, flush=True)
                     print(line, file=sys.stderr, flush=True)
                 if is_fallback and not hw_fallback_logged:
                     hw_fallback_logged = True
-                    print(_("    Falling back to software decoding"), flush=True)
+                    print(_("    ffmpeg fell back to software decoding"), flush=True)
 
     def on_done(future):
         nonlocal done_count
@@ -199,9 +202,9 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         futures = []
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, startupinfo=startupinfo, env=env) as proc:
             # stderr is drained concurrently so a full pipe can't block FFmpeg
-            log_thread = threading.Thread(
-                target=forward_log, args=(proc.stderr,))
-            log_thread.start()
+            # log_thread = threading.Thread(
+            #     target=forward_log, args=(proc.stderr,))
+            # log_thread.start()
 
             while data := proc.stdout.read(frame_bytes):
                 slots.acquire()
@@ -209,7 +212,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
                 future.add_done_callback(on_done)
                 futures.append(future)
 
-            log_thread.join()
+            # log_thread.join()
         return futures
 
     # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read

@@ -6,9 +6,9 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 ## Differences to HDR Video Analyzer 📊
 
-- **25x** faster for full analysis! (255s vs 10s for `Jolt.mkv`)
+- **38x** faster for full analysis! (255s vs 6.7s for `Jolt.mkv`)
 - New metrics for a better assessment of overall vibrancy: "Average distance beyond Rec. 709", "Average distance from D65"
-- Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. 4K video, I saw ~21 min. for analysis per frame and ~7 min. with only one frame per second.)
+- Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. 4K video, I saw ~14 min. for analysis per frame and ~3 min. with only one frame per second.)
 - English texts! (I kept Chinese though. It was updated by AI where I made changes in English.)
 - Added option `--autocrop`, which isn't standards conform but reflects the actual image content.
 - Subsampling is no longer offered as an option. Processing is now so fast that it is only limited by ffmpeg decoding and data transfer into Python, not our analysis.
@@ -91,4 +91,11 @@ Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn
 82.08s user 18.89s system 673% cpu 14.996 total
 ```
 
-- Hardware acceleration is `auto` but doesn't provide a performance benefit at least on my machine.
+- Hardware acceleration is `auto` but performance benefit is minimal at least on my machine:
+
+```
+# SW
+135.30s user 12.53s system 2170% cpu 6.811 total
+# HW
+80.24s user 14.55s system 1407% cpu 6.733 total
+```
