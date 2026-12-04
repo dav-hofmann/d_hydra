@@ -2,6 +2,7 @@ import sys
 import os
 import subprocess
 import json
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
@@ -208,7 +209,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         width, height = crop[:2]
 
     def ffmpeg_cmd(input_args=(), output_args=()):
-        return ['ffmpeg', '-hwaccel', 'auto', *input_args, '-i', v_path, *(['-vf', ','.join(filters)] if filters else []),
+        return ['ffmpeg', '-hide_banner', '-nostats', '-loglevel', 'level+info', '-hwaccel', 'auto', *input_args, '-i', v_path, *(['-vf', ','.join(filters)] if filters else []),
                 *output_args, '-pix_fmt', 'yuv420p10le', '-f', 'rawvideo', 'pipe:1']
 
     # The video is decoded as segments in parallel, as a single FFmpeg process is the bottleneck.
@@ -280,6 +281,35 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     progress_lock = threading.Lock()
     done_count = 0
 
+    # FFmpeg tags each log line with its level, so only warnings and errors are forwarded.
+    # The hwaccel outcome is logged at info level. Lines are deduplicated across segments.
+    FORWARDED_LEVELS = ('[warning]', '[error]', '[fatal]', '[panic]')
+    HW_FALLBACK_MARKERS = ('Auto hwaccel disabled',
+                           'hwaccel initialisation returned error')
+    seen_logs = set()
+    hw_fallback_logged = False
+
+    def forward_log(stderr):
+        nonlocal hw_fallback_logged
+        for raw_line in stderr:
+            line = raw_line.decode(errors='replace').rstrip()
+            is_fallback = any(marker in line for marker in HW_FALLBACK_MARKERS)
+            is_forwarded = any(level in line for level in FORWARDED_LEVELS)
+            if not (is_fallback or is_forwarded):
+                continue
+
+            key = re.sub(r' @ 0x[0-9a-f]+', '', line)
+            with progress_lock:
+                if key in seen_logs:
+                    continue
+                seen_logs.add(key)
+
+                if is_forwarded:
+                    print(line, file=sys.stderr, flush=True)
+                if is_fallback and not hw_fallback_logged:
+                    hw_fallback_logged = True
+                    print(_("    Falling back to software decoding"), flush=True)
+
     def on_done(future):
         nonlocal done_count
         slots.release()
@@ -297,12 +327,19 @@ def analyze_video(v_path, per_second=False, autocrop=False):
 
     def read_segment(cmd):
         futures = []
-        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo, env=env) as proc:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, startupinfo=startupinfo, env=env) as proc:
+            # stderr is drained concurrently so a full pipe can't block FFmpeg
+            log_thread = threading.Thread(
+                target=forward_log, args=(proc.stderr,))
+            log_thread.start()
+
             while data := proc.stdout.read(frame_bytes):
                 slots.acquire()
                 future = pool.submit(analyze, data)
                 future.add_done_callback(on_done)
                 futures.append(future)
+
+            log_thread.join()
         return futures
 
     # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read

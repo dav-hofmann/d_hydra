@@ -75,8 +75,6 @@ Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn
 
 ## Dev notes
 
-- After our optimizations, limiting factors are now ffmpeg decoding and piping data into Python. (ffmpeg decode and RGB conversion: ~9s, piping without analysis: ~14s, full analysis for each frame: ~15s)
-- I attempted to do RGB conversion on our side which was faster but the results were slightly different from ffmpeg. So we leave YUV -> RGB conversion to FFmpeg, assuming that it's done correctly.
 - Things don't scale after 2 threads but there's also no punishment, so we just use what's available.
 
 ```
@@ -92,3 +90,5 @@ Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn
 32 threads
 82.08s user 18.89s system 673% cpu 14.996 total
 ```
+
+- Hardware acceleration is `auto` but doesn't provide a performance benefit at least on my machine.

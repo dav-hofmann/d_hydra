@@ -35,6 +35,7 @@ ZH = {
     "    Processing at native resolution ({}x{})": "    以原生分辨率处理 ({}x{})",
     "    Cropped letterboxes: {}x{} ({} removed)": "    已裁剪黑边: {}x{} (移除 {})",
     "    Padded to 16:9: {}x{} ({} added)": "    已填充至 16:9: {}x{} (添加 {})",
+    "    Falling back to software decoding": "    回退至软件解码",
     "top": "上",
     "bottom": "下",
     "left": "左",
