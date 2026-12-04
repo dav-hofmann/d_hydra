@@ -202,9 +202,9 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         futures = []
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, startupinfo=startupinfo, env=env) as proc:
             # stderr is drained concurrently so a full pipe can't block FFmpeg
-            # log_thread = threading.Thread(
-            #     target=forward_log, args=(proc.stderr,))
-            # log_thread.start()
+            log_thread = threading.Thread(
+                target=forward_log, args=(proc.stderr,))
+            log_thread.start()
 
             while data := proc.stdout.read(frame_bytes):
                 slots.acquire()
@@ -212,7 +212,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
                 future.add_done_callback(on_done)
                 futures.append(future)
 
-            # log_thread.join()
+            log_thread.join()
         return futures
 
     # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read
