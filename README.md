@@ -6,12 +6,12 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 ## Differences to HDR Video Analyzer 📊
 
-- **38x** faster for full analysis! (255s vs 6.7s for `Jolt.mkv`)
+- **38x** faster for full analysis! (255s vs 6.8s for [this Jolt clip, provided by the Kodi team](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI))
 - New metrics for a better assessment of overall vibrancy: "Average distance beyond Rec. 709", "Average distance from D65"
 - Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the runtime. (For a 90 min. 4K video, I saw ~14 min. for analysis per frame and ~3 min. with only one frame per second.)
 - English texts! (I kept Chinese though. It was updated by AI where I made changes in English.)
 - Added option `--autocrop`, which isn't standards conform but reflects the actual image content.
-- Subsampling is no longer offered as an option. Processing is now so fast that it is only limited by ffmpeg decoding and data transfer into Python, not our analysis.
+- Subsampling is no longer offered as an option. Analysis is now so fast that it adds no benefit.
 - Configurable chart size/DPI.
 
 ### Bug fixes
@@ -27,29 +27,14 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 * **ffmpeg/ffprobe** (Must be installed and added to your system `PATH`).
 
-Download [latest release](https://github.com/dav-hofmann/d_hydra/releases) or... run from source:
-
-### Running from source
-
-#### 🛠️ Further requirements
-
-* **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies automatically)
-
-```bash
-uv run src/d_hydra.py [--per-second] [--autocrop] VIDEO
-uv run src/d_hydra.py --plot-only CSV
-
-# OR - if you're on Linux
-./run.sh [--per-second] [--autocrop] VIDEO
-./run.sh --plot-only CSV
-```
+Download [latest release](https://github.com/dav-hofmann/d_hydra/releases).
 
 * `--per-second`: Sample only once per second. By default, every frame is analyzed.
-* `--autocrop`: Crop letterboxes (if they exist) instead of padding to 16:9. Not standards conform.
+* `--autocrop`: Crop letterboxes (if they exist) instead of padding to 16:9. Not standards-conform but gives a better sense of the actual image content.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
 
 **Result**:
-* A `.csv` file containing timestamped Nits and Gamut data.
+* A `.csv` file containing various data per frame.
 * A `.png` chart visualizing the analysis.
 
 ## Notes about results
@@ -64,6 +49,21 @@ All pixels of a video could lie outside of Rec.709 but still only barely. So thi
 
 Chroma sub-sampling (i.e. going from 4:4:4 to 4:2:0) and compression can increase the brightness of highly saturated pixels pretty drastically.
 
+## Running from source
+
+### 🛠️ Further requirements
+
+* **[uv](https://docs.astral.sh/uv/)** (installs Python and dependencies automatically)
+
+```bash
+uv run src/d_hydra.py [--per-second] [--autocrop] VIDEO
+uv run src/d_hydra.py --plot-only CSV
+
+# OR - if you're on Linux
+./run.sh [--per-second] [--autocrop] VIDEO
+./run.sh --plot-only CSV
+```
+
 ## Development
 
 - Download [Jolt.mkv](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI) (Try https://kodi.wiki/view/Samples if the link is broken) into the root directory for running tests or working with the committed reference analysis (which is based on `--autocrop`).
@@ -71,24 +71,28 @@ Chroma sub-sampling (i.e. going from 4:4:4 to 4:2:0) and compression can increas
 ## ⚙️ Technical Details
 
 ### The "Confidence Filter"
-Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than false high-saturation color.
+
+Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than possibly false high-saturation color.
 
 ## Dev notes
 
-- Things don't scale after 2 threads but there's also no punishment, so we just use what's available.
+- Things don't really scale after 16 threads but there's also no punishment, so we just use what's available.
 
 ```
 1 thread
-78.94s user 17.63s system 502% cpu 19.219 total
-
-2 threads
-82.23s user 18.97s system 653% cpu 15.478 total
+89.79s user 6.76s system 252% cpu 38.283 total
 
 4 threads
-82.00s user 18.68s system 660% cpu 15.235 total
+99.11s user 8.62s system 932% cpu 11.557 total
+
+8 threads
+115.87s user 9.98s system 1640% cpu 7.672 total
+
+16 threads
+133.74s user 12.03s system 2138% cpu 6.815 total
 
 32 threads
-82.08s user 18.89s system 673% cpu 14.996 total
+135.40s user 12.74s system 2187% cpu 6.772 total
 ```
 
 - Hardware acceleration is `auto` but performance benefit is minimal at least on my machine:
