@@ -2,9 +2,10 @@ import sys
 import os
 import subprocess
 import json
-from collections import deque
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
+from itertools import chain
 import numpy as np
 import psutil
 from numba import njit
@@ -206,8 +207,30 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         filters.append("crop={}:{}:{}:{}".format(*crop))
         width, height = crop[:2]
 
-    cmd = ['ffmpeg', '-hwaccel', 'auto', '-i', v_path, *(['-vf', ','.join(filters)] if filters else []),
-           '-pix_fmt', 'yuv420p10le', '-f', 'rawvideo', 'pipe:1']
+    def ffmpeg_cmd(input_args=(), output_args=()):
+        return ['ffmpeg', '-hwaccel', 'auto', *input_args, '-i', v_path, *(['-vf', ','.join(filters)] if filters else []),
+                *output_args, '-pix_fmt', 'yuv420p10le', '-f', 'rawvideo', 'pipe:1']
+
+    # The video is decoded as segments in parallel, as a single FFmpeg process is the bottleneck.
+    # -ss before -i decodes from the preceding keyframe and discards frames up to the target, so segments don't overlap.
+    MAX_SEGMENTS = 4
+    total_frames = round(total_duration * (1 if per_second else frame_rate))
+    segment_count = max(1, min(MAX_SEGMENTS, psutil.cpu_count(
+        logical=False) or 1, total_frames))
+    bounds = sorted({round(total_frames * i / segment_count)
+                    for i in range(segment_count)})
+
+    cmds = []
+    for i, start in enumerate(bounds):
+        input_args = output_args = ()
+        if start:
+            # Seeking half a frame early keeps timestamp rounding from dropping the segment's first frame
+            start_time = start if per_second else (
+                start - Fraction(1, 2)) / frame_rate
+            input_args = ['-ss', f"{float(start_time):.6f}"]
+        if i + 1 < len(bounds):
+            output_args = ['-frames:v', str(bounds[i + 1] - start)]
+        cmds.append(ffmpeg_cmd(input_args, output_args))
 
     chroma_w, chroma_h = (width + 1) // 2, (height + 1) // 2
     luma_px, chroma_px = width * height, chroma_w * chroma_h
@@ -230,7 +253,6 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         return (peak, avg * picture_fraction, 1 - (1 - r709) * picture_fraction,
                 rp3 * picture_fraction, r2020 * picture_fraction, beyond, dist * picture_fraction)
 
-    results = []
     t_step = 1.0 if per_second else float(1 / frame_rate)
 
     max_in_flight = pick_worker_count(width, height)
@@ -252,33 +274,43 @@ def analyze_video(v_path, per_second=False, autocrop=False):
             pad_w, pad_h, describe_letterboxes((width, height, pad_x, pad_y), pad_w, pad_h)))
     print("-" * 60)
 
-    def collect(future):
-        peak, *rest = future.result()
-        time = len(results) * t_step
-        results.append([time, peak, *rest])
+    # In-flight frames are bounded by available RAM because each one holds its buffers.
+    # Slots are freed on completion rather than collection, so one segment can't starve the others.
+    slots = threading.Semaphore(max_in_flight)
+    progress_lock = threading.Lock()
+    done_count = 0
+
+    def on_done(future):
+        nonlocal done_count
+        slots.release()
+        if future.exception():
+            return
 
         # Progress bar
-        progress = time / total_duration * 100
-        sys.stdout.write(_("\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits")
-                         .format(progress=progress, time=time, peak=peak))
-        sys.stdout.flush()
+        with progress_lock:
+            done_count += 1
+            time = done_count * t_step
+            progress = min(100.0, time / total_duration * 100)
+            sys.stdout.write(_("\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits")
+                             .format(progress=progress, time=time, peak=future.result()[0]))
+            sys.stdout.flush()
 
-    # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read.
-    # In-flight frames are bounded by available RAM because each one holds its buffers.
-    pending = deque()
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo, env=env) as proc, \
-            ThreadPoolExecutor(max_workers=max_in_flight) as pool:
-        while True:
-            data = proc.stdout.read(frame_bytes)
-            if not data:
-                break
+    def read_segment(cmd):
+        futures = []
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, startupinfo=startupinfo, env=env) as proc:
+            while data := proc.stdout.read(frame_bytes):
+                slots.acquire()
+                future = pool.submit(analyze, data)
+                future.add_done_callback(on_done)
+                futures.append(future)
+        return futures
 
-            pending.append(pool.submit(analyze, data))
+    # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read
+    with ThreadPoolExecutor(max_workers=max_in_flight) as pool, ThreadPoolExecutor(max_workers=len(cmds)) as readers:
+        segments = [f.result()
+                    for f in [readers.submit(read_segment, cmd) for cmd in cmds]]
 
-            if len(pending) >= max_in_flight:
-                collect(pending.popleft())
-
-        while pending:
-            collect(pending.popleft())
+    results = [[i * t_step, *future.result()]
+               for i, future in enumerate(chain.from_iterable(segments))]
 
     return results, metadata
