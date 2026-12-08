@@ -1,7 +1,23 @@
-from plot import max_decimate, minmax_decimate
+from plot import max_decimate, minmax_decimate, plot_from_csv
 import unittest
+from unittest.mock import mock_open, patch
 
+import matplotlib.pyplot as plt
 import numpy as np
+
+
+class TestPlotFromCsv(unittest.TestCase):
+    def test_chart_uses_one_based_frame_numbers(self):
+        csv = "time,peak,avg,r709,rp3,r2020\n0,200,20,0.8,0.15,0.05\n0.04,100,30,0.7,0.1,0.2\n"
+        with patch("plot.open", mock_open(read_data=csv), create=True), \
+                patch("plot.plt.savefig"), patch("plot.plt.close", wraps=plt.close) as close:
+            plot_from_csv("clip.analysis.csv", 1920, 1080, 150)
+
+        brightness, gamut, _ = close.call_args.args[0].axes
+        self.assertEqual(brightness.texts[0].get_text(
+        ), "MaxCLL Frame: 1\nMaxFALL Frame: 2")
+        self.assertEqual(gamut.texts[0].get_text(),
+                         "Max P3 Frame: 1\nMax Rec.2020 Frame: 2")
 
 
 class TestMinmaxDecimate(unittest.TestCase):

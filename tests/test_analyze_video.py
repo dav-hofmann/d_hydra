@@ -21,13 +21,18 @@ class TestAnalyzeJolt(unittest.TestCase):
         self.assertTrue(shutil.which("ffmpeg") and shutil.which(
             "ffprobe"), "FFmpeg not installed")
 
-        expected = np.genfromtxt(REFERENCE, delimiter=",", skip_header=1)
+        with open(REFERENCE, encoding="utf-8") as reference:
+            csv_lines = (
+                line for line in reference if not line.startswith("#"))
+            next(csv_lines)
+            expected = np.loadtxt(csv_lines, delimiter=",")
 
-        rows, metadata = analyze_video(VIDEO)
+        rows, metadata = analyze_video(VIDEO, autocrop=True)
         actual = np.array(rows)
 
         self.assertEqual(metadata, {
             "Resolution": "3840x2160",
+            "Crop": "B=274, T=274, R=0, L=0",
             "Mastering Display": "min: 0.0050 cd/m2, max: 1000 cd/m2 - BT.2020",
         })
 
@@ -38,8 +43,9 @@ class TestAnalyzeJolt(unittest.TestCase):
                                                                                                   2], expected[:, 3:6], expected[:, 6], expected[:, 7]
 
         np.testing.assert_allclose(t, e_t, atol=1e-9)
-        # Jolt.mkv is 24 fps and 24.671s long, so the last frame should end at the end of the video
-        self.assertAlmostEqual(t[-1] + 1 / 24, 24.671, delta=0.01)
+        # The 24 fps video starts at 1.000s, 0.996s after the container starts.
+        np.testing.assert_allclose(t, np.arange(568) / 24, rtol=0, atol=1e-9)
+        self.assertAlmostEqual(t[-1] + 1 / 24, 24.671 - 0.996, delta=0.01)
         np.testing.assert_allclose(peak, e_peak, rtol=1e-4)
         np.testing.assert_allclose(avg, e_avg, rtol=1e-4)
         # Tolerates ~800 of 8.3M pixels flipping gamut classification at triangle edges

@@ -35,7 +35,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
 
     # Get duration, resolution, frame rate, chroma siting and the first frame's HDR metadata
     probe_cmd = ['ffprobe', '-v', '0', '-select_streams', 'v:0', '-read_intervals', '%+#1',
-                 '-show_entries', 'stream=width,height,avg_frame_rate,chroma_location:format=duration,start_time:frame_side_data',
+                 '-show_entries', 'stream=width,height,avg_frame_rate,chroma_location,start_time:format=duration,start_time:frame_side_data',
                  '-of', 'json', v_path]
     probe = json.loads(subprocess.check_output(
         probe_cmd, startupinfo=startupinfo, env=env))
@@ -44,6 +44,8 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     width, height = stream['width'], stream['height']
     frame_rate = Fraction(stream['avg_frame_rate'])
     container_start = float(probe['format'].get('start_time', 0))
+    video_start = float(stream.get(
+        'start_time', container_start)) - container_start
     # 'left' is the 4:2:0 default when unspecified
     siting_x, siting_y = CHROMA_SITING.get(
         stream.get('chroma_location'), CHROMA_SITING['left'])
@@ -92,7 +94,8 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     SEEK_PREROLL = 2
     # Keeps timestamp rounding from dropping the keyframe
     TRIM_MARGIN = 0.001
-    total_frames = round(total_duration * (1 if per_second else frame_rate))
+    analysis_duration = total_duration if per_second else total_duration - video_start
+    total_frames = round(analysis_duration * (1 if per_second else frame_rate))
     segment_count = max(1, min(MAX_SEGMENTS, psutil.cpu_count(
         logical=False) or 1, total_frames))
     targets = [container_start + total_duration * i /
@@ -101,17 +104,15 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         keyframes = list(pool.map(lambda t: find_keyframe(
             v_path, t, startupinfo, env), targets))
 
-    # Without seeking, FFmpeg's timestamps are relative to the container's start time, and frames are
-    # duplicated to fill in a later video start. fps=1 samples on whole seconds of those timestamps.
-    # Seeking shifts them by the seek time, which is a whole second so the sampling grid stays aligned
-    # (fps rounds start_time to its 1s timebase).
+    # fps=1 samples on whole seconds relative to the container start; full analysis counts frames from the video start.
+    # FFmpeg trim still uses container-relative timestamps, shifted by the seek time after a seek.
     segments = [(0, None, None)]
     for keyframe in keyframes:
         if keyframe is None:
             continue
         keyframe -= container_start
         start = math.ceil(keyframe) if per_second else round(
-            keyframe * frame_rate)
+            (keyframe - video_start) * frame_rate)
         if segments[-1][0] < start < total_frames:
             segments.append(
                 (start, keyframe, max(0, math.floor(keyframe - SEEK_PREROLL))))
@@ -119,12 +120,13 @@ def analyze_video(v_path, per_second=False, autocrop=False):
     cmds = []
     for i, (start, keyframe, seek) in enumerate(segments):
         vf, input_args, output_args = (["fps=1"] if per_second else []), (), ()
+        # Don't let the muxer insert copies before a late video start or a trimmed segment.
+        if not per_second or keyframe is not None:
+            output_args = ['-fps_mode', 'passthrough']
         if keyframe is not None:
             input_args = ['-ss', str(seek)]
             vf = [f"trim=start={keyframe - seek - TRIM_MARGIN:.6f}",
                   *([f"fps=1:start_time={start - seek}"] if per_second else [])]
-            # Keeps the muxer's frame rate sync from padding the trimmed start with duplicates
-            output_args = ['-fps_mode', 'passthrough']
         if i + 1 < len(segments):
             output_args = [*output_args, '-frames:v',
                            str(segments[i + 1][0] - start)]
@@ -220,7 +222,7 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         with progress_lock:
             done_count += 1
             time = done_count * t_step
-            progress = min(100.0, time / total_duration * 100)
+            progress = min(100.0, time / analysis_duration * 100)
             sys.stdout.write(_("\rProgress: [{progress:>5.1f}%] | Time: {time:>6.1f}s | Peak: {peak:>5.0f} nits")
                              .format(progress=progress, time=time, peak=future.result()[0]))
             sys.stdout.flush()

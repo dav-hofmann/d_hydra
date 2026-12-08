@@ -147,8 +147,8 @@ def plot_from_csv(csv_path, width, height, dpi):
         ax1.legend(loc='upper right')
 
         if every_frame:
-            ax1.text(0.01, 0.96, f"MaxCLL Frame: {np.argmax(peak)}\n"
-                     f"MaxFALL Frame: {np.argmax(avg)}",
+            ax1.text(0.01, 0.96, f"MaxCLL Frame: {np.argmax(peak) + 1}\n"
+                     f"MaxFALL Frame: {np.argmax(avg) + 1}",
                      transform=ax1.transAxes, verticalalignment='top', horizontalalignment='left',
                      bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8, edgecolor='#CCCCCC'))
 
@@ -181,8 +181,8 @@ def plot_from_csv(csv_path, width, height, dpi):
             gamut_stats.append(
                 f"Avg distance from D65: {np.mean(d65_dist[0]):.2%}")
         if every_frame:
-            gamut_stats += [f"Max P3 Frame: {np.argmax(rp3)}",
-                            f"Max Rec.2020 Frame: {np.argmax(r2020)}"]
+            gamut_stats += [f"Max P3 Frame: {np.argmax(rp3) + 1}",
+                            f"Max Rec.2020 Frame: {np.argmax(r2020) + 1}"]
 
         if gamut_stats:
             ax2.text(0.01, 0.96, "\n".join(gamut_stats),
