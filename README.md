@@ -74,6 +74,22 @@ uv run src/d_hydra.py --plot-only CSV
 
 Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than possibly false high-saturation color.
 
+### Chroma siting and how it affects MaxCLL
+
+Noticing some discrepancies, to validate CLL values, I evaluated a few bright frames with other tools (interpolation is related to Chroma). Frames evaluated are 133, 156, 174 and 180. For Natron, I piped raw input (with YCbCr settings `Rec.2020` and `Video`) through expressions `m1=0.1593017578125; m2=78.84375; c1=0.8359375; c2=18.8515625; c3=18.6875; e=pow(r,1/m2); 10000*pow(max(e-c1,0)/(c2-c3*e),1/m1)` and `max(r, max(g, b))`.
+
+| Method | 133 | 156 | 174 | 180 | Order (brightest first) |
+|---|---|---|---|---|---|
+| Natron | 744 | 763 | 715 | **823** | 180 > 156 > 133 > 174 |
+| d_hydra | 709 | **804** | 701 | 773 | 156 > 180 > 133 > 174 |
+| FFmpeg bilinear | 692 | **784** | 684 | 754 | same as d_hydra |
+| FFmpeg lanczos | 712 | **784** | 690 | 783 | same as d_hydra |
+| FFmpeg lanczos, default siting | 730 | 737 | 699 | **809** | same as Natron |
+
+Like FFmpeg's defaults, Natron seems to ignore the Chroma siting declared in the file.
+
+Unlike FFmpeg and Natron, which seem to use `center` siting as the fallback when none is declared, we use `left`, as that's [the most common across standards](https://academysoftwarefoundation.github.io/EncodingGuidelines/ChromaSiting.html#what-specifications-ask-for). This can cause differences as shown above.
+
 ## Dev notes
 
 - Things don't really scale after 16 threads but there's also no punishment, so we just use what's available.
