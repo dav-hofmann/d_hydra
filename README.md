@@ -86,9 +86,7 @@ Noticing some discrepancies, to validate CLL values, I evaluated a few bright fr
 | FFmpeg lanczos | 712 | **784** | 690 | 783 | same as d_hydra |
 | FFmpeg lanczos, default siting | 730 | 737 | 699 | **809** | same as Natron |
 
-Like FFmpeg's defaults, Natron seems to ignore the Chroma siting declared in the file.
-
-Unlike FFmpeg and Natron, which seem to use `center` siting as the fallback when none is declared, we use `left`, as that's [the most common across standards](https://academysoftwarefoundation.github.io/EncodingGuidelines/ChromaSiting.html#what-specifications-ask-for). This can cause differences as shown above.
+Like FFmpeg's defaults, Natron seems to ignore the Chroma siting declared in the file. Both simply use `center`. We use `left`, as that's [the most common across standards](https://academysoftwarefoundation.github.io/EncodingGuidelines/ChromaSiting.html#what-specifications-ask-for). This can cause differences as shown above.
 
 ## Dev notes
 
