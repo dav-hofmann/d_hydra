@@ -7,6 +7,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 ## Differences to HDR Video Analyzer 📊
 
 - **34x** faster for full analysis! (255s vs 7.6s for [this Jolt clip, provided by the Kodi team](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI))
+- Uses a strategy similar to Dolby and supports using Dolby's `cm_analyze` for gathering the data.
 - New metrics for a better assessment of overall vibrancy: "Average distance beyond Rec. 709", "Average distance from D65"
 - Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the overall runtime.
 - English texts! (I kept Chinese though. It was updated by AI where I made changes in English.)
@@ -41,15 +42,13 @@ Download [latest release](https://github.com/dav-hofmann/d_hydra/releases).
 
 ## Notes about results
 
-Most things can be interpreted with knowledge of industry terminology. But the following metrics are maybe not as easily understood:
-
 ### Frame numbering starts with video stream
 
 ... not container start. E.g. `Jolt.mkv`, used as an example here, actually starts at 1s.
 
-### Average distance beyond Rec. 709
+### "Average distance beyond Rec. 709"
 
-All pixels of a video could lie outside of Rec.709 but still only barely. So this is an average of how far outside the gamut the pixels that are outside are. 0% = At edge of Rec.709, 100% = At edge of Rec.2020.
+All pixels of a video could lie outside of Rec.709 but still only barely. So this metric is an average of how far outside the gamut the pixels that are outside are. 0% = At edge of Rec.709, 100% = At edge of Rec.2020.
 
 ## Running from source
 
@@ -88,6 +87,8 @@ Designed to be as close as possible to [Dolby's cm_analyze](https://customer.dol
 I chose "2021 LG OLED l Ink Art" as a second examples because it contains a few frames where max RGB for individual pixels exceeds 10,000 nits. This made it clear that Dolby can't be using individual pixels. There are still small differences that I haven't been able to track down but given that even in such an extreme scenario, the difference is only 2.6%, I think we're close enough.
 
 The remaining difference comes from Dolby's handling of values above the normal signal range ("super-whites"), which AI couldn't fully work out. We clip RGB to [0,1] (where 1 is 10,000 nits) because it matches Dolby more closely than not clipping.
+
+Why this decision? It's less accurate (a bright pixel is a bright pixel) but it's what Dolby does, it's what the numbers in video metadata are based on and it's closer to what other analysis tools produce.
 
 ### Chroma siting
 
