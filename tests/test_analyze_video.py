@@ -1,4 +1,5 @@
 from analyze.analyze_video import analyze_video
+from analyze.cm_analyze import find_cm_analyze
 from analyze.pq import pq_eotf
 import os
 import shutil
@@ -123,6 +124,25 @@ class TestAnalyzeSegments(unittest.TestCase):
 
     def test_per_second(self):
         self.assert_segments_match_single(per_second=True)
+
+
+@unittest.skipUnless(find_cm_analyze(), "cm_analyze not available")
+class TestAnalyzeCmAnalyze(unittest.TestCase):
+    def test_matches_own_peak_and_avg(self):
+        self.assertTrue(shutil.which("ffmpeg") and shutil.which(
+            "ffprobe"), "FFmpeg not installed")
+
+        # Padded, so cm_analyze's MaxFALL must be diluted like ours
+        path = os.path.join(DATA, "pad_needed.mkv")
+        own, own_metadata = analyze_video(path)
+        cm, cm_metadata = analyze_video(path, cm_analyze=find_cm_analyze())
+        own, cm = np.array(own), np.array(cm)
+
+        self.assertEqual(cm_metadata, {
+                         **own_metadata, "Peak/Avg": "cm_analyze -b"})
+        np.testing.assert_allclose(cm[:, 1:3], own[:, 1:3], rtol=1e-3)
+        np.testing.assert_array_equal(cm[:, [0, *range(3, 8)]],
+                                      own[:, [0, *range(3, 8)]])
 
 
 if __name__ == "__main__":

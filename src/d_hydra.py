@@ -26,6 +26,8 @@ def parse_args():
     parser.add_argument("--plot-size", type=int, nargs=3, metavar=("WIDTH", "HEIGHT", "DPI"),
                         default=(2100, 1950, 72),
                         help=_("Chart width and height in pixels, and DPI (default: %(default)s)"))
+    parser.add_argument("--use-cm-analyzer", action="store_true",
+                        help=_("Measure per-frame Peak/Avg (MaxCLL/MaxFALL) with Dolby's cm_analyze from PATH, the working directory or the application's directory (much slower)"))
     parser.add_argument("--version", action="version",
                         version=f"v{__version__}")
     parser.add_argument("input", help=_(
@@ -62,8 +64,17 @@ def run_main():
 
     # No import at the top to keep CLI without analysis snappy
     from analyze.analyze_video import analyze_video
+    from analyze.cm_analyze import find_cm_analyze
 
-    results, metadata = analyze_video(v_path, args.per_second, args.autocrop)
+    cm_analyze = None
+    if args.use_cm_analyzer:
+        cm_analyze = find_cm_analyze()
+        if not cm_analyze:
+            sys.exit(
+                _("cm_analyze was not found in PATH, the working directory or the application's directory!"))
+
+    results, metadata = analyze_video(
+        v_path, args.per_second, args.autocrop, cm_analyze)
 
     csv_fn = v_path + ".analysis.csv"
     with open(csv_fn, 'w', newline='') as f:

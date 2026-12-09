@@ -13,6 +13,7 @@ import psutil
 
 from i18n.i18n import _
 from analyze.analyze_frame import analyze_yuv
+from analyze.cm_analyze import cm_analyze_frame
 from analyze.media import describe_letterboxes, describe_mastering_display, detect_crop, find_keyframe, pad_to_16_9, get_subprocess_options
 from analyze.yuv import CHROMA_SITING, chroma_taps
 
@@ -28,9 +29,10 @@ def pick_worker_count(width, height):
     return max(1, min(os.cpu_count() or 1, int(budget // frame_cost)))
 
 
-def analyze_video(v_path, per_second=False, autocrop=False):
+def analyze_video(v_path, per_second=False, autocrop=False, cm_analyze=None):
     """Return rows of [time, peak, avg, r709, rp3, r2020, beyond709, d65_dist] per sampled frame,
-    and a dict of descriptive video metadata"""
+    and a dict of descriptive video metadata.
+    With the path of Dolby's cm_analyze, peak and avg are its per-frame MaxCLL and MaxFALL instead."""
     startupinfo, env = get_subprocess_options()
 
     # Get duration, resolution, frame rate, chroma siting and the first frame's HDR metadata
@@ -68,6 +70,8 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         metadata["Crop"] = "none"
     if pad:
         metadata["Padded to 16:9"] = "{}x{}".format(*pad[:2])
+    if cm_analyze:
+        metadata["Peak/Avg"] = "cm_analyze -b"
     first_frame = next(iter(probe.get('frames', [])), {})
     metadata["Mastering Display"] = describe_mastering_display(
         first_frame.get('side_data_list', [])) or "Color space unknown"
@@ -143,11 +147,15 @@ def analyze_video(v_path, per_second=False, autocrop=False):
 
     def analyze(data):
         raw = np.frombuffer(data, dtype=np.uint16)
+        # Optimizing when cm_analyze is used by not calculating peak/avg would be quite a bit more code and have negligible runtime impact, so we don't do it.
         peak, avg, r709, rp3, r2020, beyond, dist = analyze_yuv(
             raw[:luma_px].reshape(height, width),
             raw[luma_px:luma_px + chroma_px].reshape(chroma_h, chroma_w),
             raw[luma_px + chroma_px:].reshape(chroma_h, chroma_w),
             taps_y, taps_x)
+        if cm_analyze:
+            peak, avg = cm_analyze_frame(
+                cm_analyze, data, width, height, startupinfo, env)
         return (peak, avg * picture_fraction, 1 - (1 - r709) * picture_fraction,
                 rp3 * picture_fraction, r2020 * picture_fraction, beyond, dist * picture_fraction)
 
@@ -170,6 +178,8 @@ def analyze_video(v_path, per_second=False, autocrop=False):
         pad_w, pad_h, pad_x, pad_y = pad
         print(_("    Padded to 16:9: {}x{} ({} added)").format(
             pad_w, pad_h, describe_letterboxes((width, height, pad_x, pad_y), pad_w, pad_h)))
+    if cm_analyze:
+        print(_("    Peak/Avg measured per frame by: {}").format(cm_analyze))
     print("-" * 60)
 
     # In-flight frames are bounded by available RAM because each one holds its buffers.

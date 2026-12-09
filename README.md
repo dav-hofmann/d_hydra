@@ -26,12 +26,14 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 ### 🛠️ Requirements
 
 * **ffmpeg/ffprobe** (Must be installed and added to your system `PATH`).
+* OPTIONAL: **[Dolby's cm_analyze](https://customer.dolby.com/content-creation-and-delivery/dolby-vision-professional-tools)** (See more about this below)
 
 Download [latest release](https://github.com/dav-hofmann/d_hydra/releases).
 
 * `--per-second`: Sample only once per second. By default, every frame is analyzed.
 * `--autocrop`: Crop letterboxes (if they exist) instead of padding to 16:9. Not standards-conform but gives a better sense of the actual image content.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
+* `--use-cm-analyzer`: Measure per-frame Peak/Avg (MaxCLL/MaxFALL) with Dolby's `cm_analyze`. Much slower.
 
 **Result**:
 * A `.csv` file containing various data per frame.

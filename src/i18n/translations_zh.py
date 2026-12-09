@@ -16,6 +16,10 @@ ZH = {
         "裁剪黑边，而非填充至 16:9 (不符合标准)",
     "Chart width and height in pixels, and DPI (default: %(default)s)":
         "图表宽度和高度 (像素) 及 DPI (默认: %(default)s)",
+    "Measure per-frame Peak/Avg (MaxCLL/MaxFALL) with Dolby's cm_analyze from PATH, the working directory or the application's directory (much slower)":
+        "使用 PATH、工作目录或程序目录中的杜比 cm_analyze 逐帧测量峰值/平均亮度 (MaxCLL/MaxFALL) (速度慢得多)",
+    "cm_analyze was not found in PATH, the working directory or the application's directory!":
+        "在 PATH、工作目录或程序目录中均未找到 cm_analyze！",
     "--plot-size values must be positive": "--plot-size 的值必须为正数",
     "HDR video file, or CSV file with --plot-only": "HDR 视频文件，或配合 --plot-only 使用的 CSV 文件",
     "File not found: {}": "文件不存在: {}",
@@ -37,6 +41,7 @@ ZH = {
     "    Processing at native resolution ({}x{})": "    以原生分辨率处理 ({}x{})",
     "    Cropped letterboxes: {}x{} ({} removed)": "    已裁剪黑边: {}x{} (移除 {})",
     "    Padded to 16:9: {}x{} ({} added)": "    已填充至 16:9: {}x{} (添加 {})",
+    "    Peak/Avg measured per frame by: {}": "    逐帧测量峰值/平均亮度: {}",
     "    Falling back to software decoding": "    回退至软件解码",
     "Forwarding ffmpeg warnings/errors...": "转发 ffmpeg 警告/错误...",
     "top": "上",
