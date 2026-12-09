@@ -11,38 +11,67 @@ CHROMA_SITING = {'left': (0.0, 0.5), 'center': (0.5, 0.5), 'topleft': (0.0, 0.0)
                  'top': (0.5, 0.0), 'bottomleft': (0.0, 1.0), 'bottom': (0.5, 1.0)}
 
 
+def spline36(x):
+    """Spline36 interpolation kernel, which matches the chroma upsampling of Dolby's cm_analyze most closely"""
+    x = abs(x)
+    if x < 1:
+        return ((13 / 11 * x - 453 / 209) * x - 3 / 209) * x + 1
+    if x < 2:
+        x -= 1
+        return ((-6 / 11 * x + 270 / 209) * x - 156 / 209) * x
+    if x < 3:
+        x -= 2
+        return ((1 / 11 * x - 45 / 209) * x + 26 / 209) * x
+    return 0.0
+
+
+CHROMA_TAPS = 6
+
+
 def chroma_taps(n, offset):
-    """Bilinear chroma sample indices (i0, i1) and weight of i1 for each of n luma positions"""
+    """Spline36 chroma sample indices and weights, each of shape (n, CHROMA_TAPS), for each of n luma positions"""
     pos = (np.arange(n) - offset) / 2
-    i0 = np.floor(pos)
-    weight = pos - i0
+    first = np.floor(pos).astype(np.int64) - CHROMA_TAPS // 2 + 1
+    indices = first[:, None] + np.arange(CHROMA_TAPS)
+    weights = np.vectorize(spline36)(indices - pos[:, None])
+    weights /= weights.sum(axis=1, keepdims=True)
+
+    # Clamping to the edges repeats the border samples
     last = (n + 1) // 2 - 1
-    return np.clip(i0, 0, last).astype(np.int64), np.clip(i0 + 1, 0, last).astype(np.int64), weight
+    return np.clip(indices, 0, last), weights
 
 
 @njit(nogil=True, cache=True)
-def bilinear(plane, y0, y1, wy, x0, x1, wx):
-    # Float conversion first, as differences of unsigned samples would wrap around
-    a, b = float(plane[y0, x0]), float(plane[y0, x1])
-    c, d = float(plane[y1, x0]), float(plane[y1, x1])
-    top = a + wx * (b - a)
-    bottom = c + wx * (d - c)
-    return top + wy * (bottom - top)
+def interpolate(samples, indices, weights):
+    acc = 0.0
+    for k in range(indices.shape[0]):
+        acc += weights[k] * samples[indices[k]]
+    return acc
 
 
 @njit(nogil=True, cache=True)
-def yuv_to_rgb_row(y_plane, u_plane, v_plane, y, taps_y, taps_x, out):
-    """Convert row y of limited-range 10-bit 4:2:0 BT.2020 NCL planes into 16-bit G, B, R rows of out (3, W)"""
+def yuv_to_rgb_row(y_plane, u_plane, v_plane, y, taps_y, taps_x, out, chroma_row):
+    """Convert row y of limited-range 10-bit 4:2:0 BT.2020 NCL planes into 16-bit G, B, R rows of out (3, W)
+
+    chroma_row is scratch space of shape (2, chroma width)
+    """
     width = y_plane.shape[1]
-    y0s, y1s, wys = taps_y
-    x0s, x1s, wxs = taps_x
-    y0, y1, wy = y0s[y], y1s[y], wys[y]
+    idx_y, w_y = taps_y[0][y], taps_y[1][y]
+    idx_x, w_x = taps_x
+
+    # Vertical pass at chroma width, then horizontal pass per luma pixel
+    for cx in range(chroma_row.shape[1]):
+        cu = cv = 0.0
+        for k in range(idx_y.shape[0]):
+            cu += w_y[k] * u_plane[idx_y[k], cx]
+            cv += w_y[k] * v_plane[idx_y[k], cx]
+        chroma_row[0, cx] = cu
+        chroma_row[1, cx] = cv
 
     for x in range(width):
-        x0, x1, wx = x0s[x], x1s[x], wxs[x]
         luma = (y_plane[y, x] - 64) / 876.0
-        cb = (bilinear(u_plane, y0, y1, wy, x0, x1, wx) - 512) / 896.0
-        cr = (bilinear(v_plane, y0, y1, wy, x0, x1, wx) - 512) / 896.0
+        cb = (interpolate(chroma_row[0], idx_x[x], w_x[x]) - 512) / 896.0
+        cr = (interpolate(chroma_row[1], idx_x[x], w_x[x]) - 512) / 896.0
 
         r = luma + 2 * (1 - KR) * cr
         b = luma + 2 * (1 - KB) * cb
@@ -56,7 +85,9 @@ def yuv_to_rgb_row(y_plane, u_plane, v_plane, y, taps_y, taps_x, out):
 @njit(nogil=True, cache=True)
 def yuv_to_rgb(y_plane, u_plane, v_plane, taps_y, taps_x, out):
     """Convert limited-range 10-bit 4:2:0 BT.2020 NCL planes into 16-bit gbrp planes"""
+    chroma_row = np.empty((2, u_plane.shape[1]))
     for y in range(y_plane.shape[0]):
-        yuv_to_rgb_row(y_plane, u_plane, v_plane, y, taps_y, taps_x, out[:, y])
+        yuv_to_rgb_row(y_plane, u_plane, v_plane, y, taps_y,
+                       taps_x, out[:, y], chroma_row)
 
     return out

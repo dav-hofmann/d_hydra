@@ -41,7 +41,6 @@ def reference_analyze_frame(planes):
     lin_rgb = pq_eotf(rgb)
 
     nits_map = np.dot(lin_rgb, Y_COEFF) * 10000.0
-    max_rgb_map = np.max(lin_rgb, axis=-1) * 10000.0
     total_px = nits_map.size
 
     bright_lin = lin_rgb[nits_map >= 1.0]
@@ -66,13 +65,23 @@ def reference_analyze_frame(planes):
     dist = np.sum(np.minimum(
         1, 1 / reference_ray_exit(d_all, GAMUT_2020))) / total_px
 
-    return np.max(max_rgb_map), np.mean(max_rgb_map), c709 / total_px, cp3 / total_px, c2020 / total_px, beyond, dist
+    # Peak as brightest 8x8 block average, including partial edge blocks
+    max_rgb = np.max(lin_rgb, axis=-1).astype(np.float64) * 10000.0
+    height, width = max_rgb.shape
+    starts_y, starts_x = np.arange(0, height, 8), np.arange(0, width, 8)
+    sums = np.add.reduceat(np.add.reduceat(
+        max_rgb, starts_y, axis=0), starts_x, axis=1)
+    counts = np.outer(np.diff(starts_y, append=height),
+                      np.diff(starts_x, append=width))
+
+    return np.max(sums / counts), np.mean(max_rgb), c709 / total_px, cp3 / total_px, c2020 / total_px, beyond, dist
 
 
 class TestAnalyzeFrame(unittest.TestCase):
     def test_random_pixels_match_reference_implementation(self):
         rng = np.random.default_rng(0)
-        planes = rng.integers(0, 65536, (3, 1000, 1000), dtype=np.uint16)
+        # Not multiples of 8, so there are partial edge blocks
+        planes = rng.integers(0, 65536, (3, 997, 1001), dtype=np.uint16)
 
         peak, avg, *ratios, beyond, dist = analyze_frame(planes)
         e_peak, e_avg, *e_ratios, e_beyond, e_dist = reference_analyze_frame(

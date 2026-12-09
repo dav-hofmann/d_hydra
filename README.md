@@ -41,13 +41,13 @@ Download [latest release](https://github.com/dav-hofmann/d_hydra/releases).
 
 Most things can be interpreted with knowledge of industry terminology. But the following metrics are maybe not as easily understood:
 
+### Frame numbering starts with video stream
+
+... not container start. E.g. `Jolt.mkv`, used as an example here, actually starts at 1s.
+
 ### Average distance beyond Rec. 709
 
 All pixels of a video could lie outside of Rec.709 but still only barely. So this is an average of how far outside the gamut the pixels that are outside are. 0% = At edge of Rec.709, 100% = At edge of Rec.2020.
-
-### Why is MaxCLL much higher than in the video metadata?
-
-Chroma sub-sampling (i.e. going from 4:4:4 to 4:2:0) and compression can increase the brightness of highly saturated pixels pretty drastically.
 
 ## Running from source
 
@@ -74,19 +74,18 @@ uv run src/d_hydra.py --plot-only CSV
 
 Dark scenes in HDR often contain sensor noise. A simple brightness threshold isn't enough. This tool applies a secondary check on the total XYZ energy. If a pixel is "bright" but has extremely low chromatic energy, it is treated as noise (Rec.709) rather than possibly false high-saturation color.
 
-### Chroma siting and how it affects MaxCLL
+### MaxCLL/MaxFALL calculation
 
-Noticing some discrepancies, to validate CLL values, I evaluated a few bright frames with other tools (interpolation is related to Chroma). Frames evaluated are 133, 156, 174 and 180. For Natron, I piped raw input (with YCbCr settings `Rec.2020` and `Video`) through expressions `m1=0.1593017578125; m2=78.84375; c1=0.8359375; c2=18.8515625; c3=18.6875; e=pow(r,1/m2); 10000*pow(max(e-c1,0)/(c2-c3*e),1/m1)` and `max(r, max(g, b))`.
+Designed to be as close as possible to [Dolby's cm_analyze](https://customer.dolby.com/content-creation-and-delivery/dolby-vision-professional-tools/), using max RGB, 8×8 block averages and Spline36 upsampling:
 
-| Method | 133 | 156 | 174 | 180 | Order (brightest first) |
-|---|---|---|---|---|---|
-| Natron | 744 | 763 | 715 | **823** | 180 > 156 > 133 > 174 |
-| d_hydra | 709 | **804** | 701 | 773 | 156 > 180 > 133 > 174 |
-| FFmpeg bilinear | 692 | **784** | 684 | 754 | same as d_hydra |
-| FFmpeg lanczos | 712 | **784** | 690 | 783 | same as d_hydra |
-| FFmpeg lanczos, default siting | 730 | 737 | 699 | **809** | same as Natron |
+| | MaxCLL (ours / Dolby) | MaxFALL (ours / Dolby) |
+|---|---|---|
+| Jolt.mkv | 616.3 / 616.3 | 8.030 / 8.006 |
+| [2021 LG OLED l Ink Art](https://www.youtube.com/watch?v=WO2b03Zdu4Q) | 4661.6 / 4785.4 (−2.6%) | 192.28 / 192.26 |
 
-Like FFmpeg's defaults, Natron seems to ignore the Chroma siting declared in the file. Both simply use `center`. We use `left`, as that's [the most common across standards](https://academysoftwarefoundation.github.io/EncodingGuidelines/ChromaSiting.html#what-specifications-ask-for). This can cause differences as shown above.
+I chose "2021 LG OLED l Ink Art" as a second examples because it contains a few frames where max RGB for individual pixels exceeds 10,000 nits. This made it clear that Dolby can't be using individual pixels. There are still small differences that I haven't been able to track down but given that even in such an extreme scenario, the difference is only 2.6%, I think we're close enough.
+
+The remaining difference comes from Dolby's handling of values above the normal signal range ("super-whites"), which AI couldn't fully work out. We clip RGB to [0,1] (where 1 is 10,000 nits) because it matches Dolby more closely than not clipping.
 
 ## Dev notes
 

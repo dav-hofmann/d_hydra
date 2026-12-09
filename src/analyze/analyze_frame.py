@@ -25,6 +25,10 @@ M_2020_to_XYZ = rgb_to_xyz_matrix(GAMUT_2020)
 M_2020_to_709 = np.linalg.inv(rgb_to_xyz_matrix(GAMUT_709)) @ M_2020_to_XYZ
 M_2020_to_P3 = np.linalg.inv(rgb_to_xyz_matrix(GAMUT_P3)) @ M_2020_to_XYZ
 
+# Peak brightness is the brightest average over a grid of BLOCK x BLOCK pixels (anchored at the top-left),
+# as done by Dolby's cm_analyze, so isolated pixels (e.g. chroma subsampling artifacts) don't dominate
+BLOCK = 8
+
 # Nits for every 16-bit PQ code value
 PQ_LUT_NITS = (pq_eotf(np.arange(65536) / 65535.0)
                * 10000.0).astype(np.float32)
@@ -81,9 +85,9 @@ def beyond_709(dx, dy, t2020):
 
 # --- Core analysis logic ---
 @njit(nogil=True, cache=True)
-def analyze_row(g_row, b_row, r_row, acc):
-    """Add one row of 16-bit G, B, R code values to acc = [peak, nits_sum, beyond_sum, dist_sum, c709, cp3, c2020]"""
-    peak = np.float32(0.0)
+def analyze_row(g_row, b_row, r_row, blocks, acc):
+    """Add one row of 16-bit G, B, R code values to the per-block brightness sums of the current block row,
+    and to acc = [peak, nits_sum, beyond_sum, dist_sum, c709, cp3, c2020]"""
     nits_sum = 0.0
     beyond_sum = 0.0
     dist_sum = 0.0
@@ -97,7 +101,7 @@ def analyze_row(g_row, b_row, r_row, acc):
 
         # Brightness as max(R, G, B) per CTA-861.3 MaxCLL/MaxFALL
         max_rgb = max(r, g, b)
-        peak = max(peak, max_rgb)
+        blocks[x // BLOCK] += max_rgb
         nits_sum += max_rgb
 
         # Gamut (pixels below 1 nit luminance count as Rec.709 and at D65)
@@ -120,13 +124,27 @@ def analyze_row(g_row, b_row, r_row, acc):
             else:
                 c2020 += 1
 
-    acc[0] = max(acc[0], peak)
     acc[1] += nits_sum
     acc[2] += beyond_sum
     acc[3] += dist_sum
     acc[4] += c709
     acc[5] += cp3
     acc[6] += c2020
+
+
+@njit(nogil=True, cache=True)
+def add_row(g_row, b_row, r_row, y, height, blocks, acc):
+    """analyze_row, folding each completed block row into the peak"""
+    analyze_row(g_row, b_row, r_row, blocks, acc)
+
+    # Edge blocks may be partial and are averaged over the pixels they have
+    if y % BLOCK == BLOCK - 1 or y == height - 1:
+        rows = y % BLOCK + 1
+        width = g_row.shape[0]
+        for i in range(blocks.shape[0]):
+            cols = min(BLOCK, width - i * BLOCK)
+            acc[0] = max(acc[0], blocks[i] / (rows * cols))
+            blocks[i] = 0.0
 
 
 @njit(nogil=True, cache=True)
@@ -147,9 +165,11 @@ def analyze_frame(planes):
     """
     _, height, width = planes.shape
 
+    blocks = np.zeros((width + BLOCK - 1) // BLOCK)
     acc = np.zeros(7)
     for y in range(height):
-        analyze_row(planes[0, y], planes[1, y], planes[2, y], acc)
+        add_row(planes[0, y], planes[1, y],
+                planes[2, y], y, height, blocks, acc)
 
     return summarize(acc, height * width)
 
@@ -161,9 +181,12 @@ def analyze_yuv(y_plane, u_plane, v_plane, taps_y, taps_x):
 
     # Rows are converted into a cache-resident buffer, so full-frame RGB planes are never written out
     row = np.empty((3, width), dtype=np.uint16)
+    chroma_row = np.empty((2, u_plane.shape[1]))
+    blocks = np.zeros((width + BLOCK - 1) // BLOCK)
     acc = np.zeros(7)
     for y in range(height):
-        yuv_to_rgb_row(y_plane, u_plane, v_plane, y, taps_y, taps_x, row)
-        analyze_row(row[0], row[1], row[2], acc)
+        yuv_to_rgb_row(y_plane, u_plane, v_plane, y,
+                       taps_y, taps_x, row, chroma_row)
+        add_row(row[0], row[1], row[2], y, height, blocks, acc)
 
     return summarize(acc, height * width)
