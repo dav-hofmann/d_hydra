@@ -80,7 +80,8 @@ def plot_from_csv(csv_path, width, height, dpi):
             3, 1, figsize=(width / RENDER_DPI, height / RENDER_DPI), dpi=RENDER_DPI)
         ax2.sharex(ax1)  # Only plot 2 shares plot 1's time axis
         plt.subplots_adjust(hspace=0.2, top=0.92, bottom=0.055)
-        input_name = os.path.basename(csv_path).removesuffix(".analysis.csv")
+        input_name = re.sub(r"\.(d_hydra|cm_analyze)\.csv$", "",
+                            os.path.basename(csv_path))
 
         # Per-second sampling uses steps of 1s, so row indices are only frame numbers when every frame was analyzed
         every_frame = len(t) < 2 or t[1] - t[0] < 1.0

@@ -27,7 +27,7 @@ def parse_args():
                         default=(2100, 1950, 72),
                         help=_("Chart width and height in pixels, and DPI (default: %(default)s)"))
     parser.add_argument("--use-cm-analyzer", action="store_true",
-                        help=_("Measure per-frame Peak/Avg (MaxCLL/MaxFALL) with Dolby's cm_analyze from PATH, the working directory or the application's directory (much slower)"))
+                        help=_("Measure CLL/FALL/APL with Dolby's cm_analyze from PATH, the working directory or the application's directory (~5x slower)"))
     parser.add_argument("--version", action="version",
                         version=f"v{__version__}")
     parser.add_argument("input", help=_(
@@ -76,7 +76,7 @@ def run_main():
     results, metadata = analyze_video(
         v_path, args.per_second, args.autocrop, cm_analyze)
 
-    csv_fn = v_path + ".analysis.csv"
+    csv_fn = f"{v_path}.{'cm_analyze' if cm_analyze else 'd_hydra'}.csv"
     with open(csv_fn, 'w', newline='') as f:
         f.writelines(f"# {key}: {value}\n" for key, value in metadata.items())
         csv.writer(f).writerows(

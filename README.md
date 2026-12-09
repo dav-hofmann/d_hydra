@@ -33,7 +33,7 @@ Download [latest release](https://github.com/dav-hofmann/d_hydra/releases).
 * `--per-second`: Sample only once per second. By default, every frame is analyzed.
 * `--autocrop`: Crop letterboxes (if they exist) instead of padding to 16:9. Not standards-conform but gives a better sense of the actual image content.
 * `--plot-only`: Re-draw the chart from a previously generated `.csv`.
-* `--use-cm-analyzer`: Measure per-frame Peak/Avg (MaxCLL/MaxFALL) with Dolby's `cm_analyze`. Much slower.
+* `--use-cm-analyzer`: Measure CLL/FALL/APL with Dolby's `cm_analyze`. ~5x slower.
 
 **Result**:
 * A `.csv` file containing various data per frame.

@@ -70,8 +70,6 @@ def analyze_video(v_path, per_second=False, autocrop=False, cm_analyze=None):
         metadata["Crop"] = "none"
     if pad:
         metadata["Padded to 16:9"] = "{}x{}".format(*pad[:2])
-    if cm_analyze:
-        metadata["Peak/Avg"] = "cm_analyze -b"
     first_frame = next(iter(probe.get('frames', [])), {})
     metadata["Mastering Display"] = describe_mastering_display(
         first_frame.get('side_data_list', [])) or "Color space unknown"
