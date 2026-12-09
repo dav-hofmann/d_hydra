@@ -29,16 +29,21 @@ CHROMA_TAPS = 6
 
 
 def chroma_taps(n, offset):
-    """Spline36 chroma sample indices and weights, each of shape (n, CHROMA_TAPS), for each of n luma positions"""
+    """Spline36 chroma sample indices and weights, each of shape (n, CHROMA_TAPS), for each of n luma positions
+
+    Also returns, per position, the index of the co-sited chroma sample, or -1 where filtering is needed
+    """
     pos = (np.arange(n) - offset) / 2
-    first = np.floor(pos).astype(np.int64) - CHROMA_TAPS // 2 + 1
+    center = np.floor(pos).astype(np.int64)
+    first = center - CHROMA_TAPS // 2 + 1
     indices = first[:, None] + np.arange(CHROMA_TAPS)
     weights = np.vectorize(spline36)(indices - pos[:, None])
     weights /= weights.sum(axis=1, keepdims=True)
 
     # Clamping to the edges repeats the border samples
     last = (n + 1) // 2 - 1
-    return np.clip(indices, 0, last), weights
+    direct = np.where(pos == center, np.clip(center, 0, last), -1)
+    return np.clip(indices, 0, last), weights, direct
 
 
 @njit(nogil=True, cache=True)
@@ -56,22 +61,33 @@ def yuv_to_rgb_row(y_plane, u_plane, v_plane, y, taps_y, taps_x, out, chroma_row
     chroma_row is scratch space of shape (2, chroma width)
     """
     width = y_plane.shape[1]
-    idx_y, w_y = taps_y[0][y], taps_y[1][y]
-    idx_x, w_x = taps_x
+    idx_y, w_y, direct_y = taps_y[0][y], taps_y[1][y], taps_y[2][y]
+    idx_x, w_x, direct_x = taps_x
 
-    # Vertical pass at chroma width, then horizontal pass per luma pixel
-    for cx in range(chroma_row.shape[1]):
-        cu = cv = 0.0
-        for k in range(idx_y.shape[0]):
-            cu += w_y[k] * u_plane[idx_y[k], cx]
-            cv += w_y[k] * v_plane[idx_y[k], cx]
-        chroma_row[0, cx] = cu
-        chroma_row[1, cx] = cv
+    # Vertical pass at chroma width, then horizontal pass per luma pixel.
+    # Co-sited positions take their sample directly, which is what the filter yields there.
+    if direct_y >= 0:
+        for cx in range(chroma_row.shape[1]):
+            chroma_row[0, cx] = u_plane[direct_y, cx]
+            chroma_row[1, cx] = v_plane[direct_y, cx]
+    else:
+        for cx in range(chroma_row.shape[1]):
+            cu = cv = 0.0
+            for k in range(idx_y.shape[0]):
+                cu += w_y[k] * u_plane[idx_y[k], cx]
+                cv += w_y[k] * v_plane[idx_y[k], cx]
+            chroma_row[0, cx] = cu
+            chroma_row[1, cx] = cv
 
     for x in range(width):
         luma = (y_plane[y, x] - 64) / 876.0
-        cb = (interpolate(chroma_row[0], idx_x[x], w_x[x]) - 512) / 896.0
-        cr = (interpolate(chroma_row[1], idx_x[x], w_x[x]) - 512) / 896.0
+        cx = direct_x[x]
+        if cx >= 0:
+            cb = (chroma_row[0, cx] - 512) / 896.0
+            cr = (chroma_row[1, cx] - 512) / 896.0
+        else:
+            cb = (interpolate(chroma_row[0], idx_x[x], w_x[x]) - 512) / 896.0
+            cr = (interpolate(chroma_row[1], idx_x[x], w_x[x]) - 512) / 896.0
 
         r = luma + 2 * (1 - KR) * cr
         b = luma + 2 * (1 - KB) * cb

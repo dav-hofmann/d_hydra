@@ -46,16 +46,18 @@ class TestYuvToRgb(unittest.TestCase):
 
     def test_chroma_taps(self):
         # 'left': co-sited horizontally, so even columns take a single sample, odd ones are symmetric
-        indices, weights = chroma_taps(8, 0.0)
+        indices, weights, direct = chroma_taps(8, 0.0)
         np.testing.assert_allclose(weights.sum(axis=1), 1.0)
         np.testing.assert_allclose(
             weights[::2], np.eye(6)[[2] * 4], atol=1e-12)
         np.testing.assert_allclose(weights[1::2], weights[1::2, ::-1])
         np.testing.assert_array_equal(indices[2], [0, 0, 1, 2, 3, 3])
+        np.testing.assert_array_equal(direct, [0, -1, 1, -1, 2, -1, 3, -1])
 
         # Vertically centered: quarter phases, mirrored between even and odd rows, clamped at the edges
-        indices, weights = chroma_taps(8, 0.5)
+        indices, weights, direct = chroma_taps(8, 0.5)
         np.testing.assert_allclose(weights.sum(axis=1), 1.0)
+        np.testing.assert_array_equal(direct, -1)
         np.testing.assert_allclose(weights[2], weights[3, ::-1])
         np.testing.assert_allclose(weights[2, 2:4], [0.253, 0.870], atol=0.02)
         np.testing.assert_array_equal(indices[0], [0, 0, 0, 0, 1, 2])
