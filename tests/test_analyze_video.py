@@ -138,8 +138,7 @@ class TestAnalyzeCmAnalyze(unittest.TestCase):
         cm, cm_metadata = analyze_video(path, cm_analyze=find_cm_analyze())
         own, cm = np.array(own), np.array(cm)
 
-        self.assertEqual(cm_metadata, {
-                         **own_metadata, "Peak/Avg": "cm_analyze -b"})
+        self.assertEqual(cm_metadata, own_metadata)
         np.testing.assert_allclose(cm[:, 1:3], own[:, 1:3], rtol=1e-3)
         np.testing.assert_array_equal(cm[:, [0, *range(3, 8)]],
                                       own[:, [0, *range(3, 8)]])
