@@ -3,6 +3,7 @@ import os
 import csv
 import argparse
 import shutil
+import signal
 
 from i18n.i18n import _
 
@@ -87,4 +88,13 @@ def run_main():
 
 
 if __name__ == "__main__":
-    run_main()
+    # Feedback is given right away, as shutting down in-flight work takes a moment
+    def on_interrupt(signum, frame):
+        print(_("\n\nAborting..."), flush=True)
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGINT, on_interrupt)
+    try:
+        run_main()
+    except KeyboardInterrupt:
+        sys.exit(128 + signal.SIGINT)

@@ -6,7 +6,7 @@ Based on [HDR Video Analyzer](https://github.com/HiBluey/HDR_Video_Analyzer)
 
 ## Differences to HDR Video Analyzer 📊
 
-- **34x** faster for full analysis! (255s vs 7.5s for [this Jolt clip, provided by the Kodi team](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI))
+- **34x** faster for full analysis! (255s vs 7.6s for [this Jolt clip, provided by the Kodi team](https://mega.nz/file/GShnVJxS#PQWSfOsd5L3nMq1WBIRkvnKDW8uYRGibDjK9UFzwNrI))
 - New metrics for a better assessment of overall vibrancy: "Average distance beyond Rec. 709", "Average distance from D65"
 - Time-wise stepping is now only "per frame" (default) or "per second", since analyzing only every two seconds no longer changes the overall runtime.
 - English texts! (I kept Chinese though. It was updated by AI where I made changes in English.)

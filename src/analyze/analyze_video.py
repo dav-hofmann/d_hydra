@@ -186,6 +186,10 @@ def analyze_video(v_path, per_second=False, autocrop=False, cm_analyze=None):
     progress_lock = threading.Lock()
     done_count = 0
 
+    # Set on interruption so readers stop and their FFmpeg processes are killed
+    stop = threading.Event()
+    procs = []
+
     # FFmpeg tags each log line with its level, so only warnings and errors are forwarded.
     # The hwaccel outcome is logged at info level. Lines are deduplicated across segments.
     FORWARDED_LEVELS = ('[warning]', '[error]', '[fatal]', '[panic]')
@@ -198,6 +202,9 @@ def analyze_video(v_path, per_second=False, autocrop=False, cm_analyze=None):
     def forward_log(stderr):
         nonlocal hw_fallback_logged, log_forwarded
         for raw_line in stderr:
+            # Errors caused by aborting (e.g. broken pipes) are just noise
+            if stop.is_set():
+                continue
             line = raw_line.decode(errors='replace').rstrip()
             is_fallback = any(marker in line for marker in HW_FALLBACK_MARKERS)
             is_forwarded = any(level in line for level in FORWARDED_LEVELS)
@@ -223,7 +230,7 @@ def analyze_video(v_path, per_second=False, autocrop=False, cm_analyze=None):
     def on_done(future):
         nonlocal done_count
         slots.release()
-        if future.exception():
+        if stop.is_set() or future.cancelled() or future.exception():
             return
 
         # Progress bar
@@ -238,24 +245,42 @@ def analyze_video(v_path, per_second=False, autocrop=False, cm_analyze=None):
     def read_segment(cmd):
         futures = []
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, startupinfo=startupinfo, env=env) as proc:
+            procs.append(proc)
             # stderr is drained concurrently so a full pipe can't block FFmpeg
             log_thread = threading.Thread(
                 target=forward_log, args=(proc.stderr,))
             log_thread.start()
 
-            while data := proc.stdout.read(frame_bytes):
-                slots.acquire()
-                future = pool.submit(analyze, data)
-                future.add_done_callback(on_done)
-                futures.append(future)
-
-            log_thread.join()
+            # The log thread must finish before Popen's exit closes the pipes
+            completed = False
+            try:
+                while not stop.is_set() and (data := proc.stdout.read(frame_bytes)):
+                    slots.acquire()
+                    if stop.is_set():
+                        break
+                    future = pool.submit(analyze, data)
+                    future.add_done_callback(on_done)
+                    futures.append(future)
+                completed = not stop.is_set()
+            finally:
+                if not completed:
+                    proc.kill()
+                log_thread.join()
         return futures
 
     # Frames are analyzed in worker threads (the numba kernel releases the GIL) while the next ones are read
     with ThreadPoolExecutor(max_workers=max_in_flight) as pool, ThreadPoolExecutor(max_workers=len(cmds)) as readers:
-        segments = [f.result()
-                    for f in [readers.submit(read_segment, cmd) for cmd in cmds]]
+        reader_futures = [readers.submit(read_segment, cmd) for cmd in cmds]
+        try:
+            segments = [f.result() for f in reader_futures]
+        except BaseException:
+            stop.set()
+            # Wakes readers waiting for a slot
+            slots.release(len(cmds))
+            for proc in procs:
+                proc.kill()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
 
     results = [[i * t_step, *future.result()]
                for i, future in enumerate(chain.from_iterable(segments))]
