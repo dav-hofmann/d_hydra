@@ -88,7 +88,11 @@ I chose "2021 LG OLED l Ink Art" as a second examples because it contains a few 
 
 The remaining difference comes from Dolby's handling of values above the normal signal range ("super-whites"), which AI couldn't fully work out. We clip RGB to [0,1] (where 1 is 10,000 nits) because it matches Dolby more closely than not clipping.
 
-Why this decision? It's less accurate (a bright pixel is a bright pixel) but it's what Dolby does, it's what the numbers in video metadata are based on and it's closer to what other analysis tools produce.
+Why this decision? It's less accurate (a bright pixel is a bright pixel) but it's what Dolby does, it's closer to what other analysis tools produce and probably more reflective of consumer experience, since we probably don't notice a few individual stray bright pixels, possibly due to compression but we do notice an average 64 pixels area that's bright. In the end, it seems like the whole ecosystem is a mess (unlike Dolby, CTA-861.3 Annex A says that MaxCLL is to be measured **per pixel**, not to average a 8x8 area) and it's just vibes.
+
+E.g., I saw a video stream that said `Mastering display luminance: min: 0.0050 cd/m2, max: 4000 cd/m2, Maximum Content Light Level: 801 cd/m2`. When measured per pixel, I got CLLs that were often in the range of 1,000-4,000. So what about that 801? Then when using 8x8 method, CLL would top out at around 1,000.
+
+With the "2021 LG OLED l Ink Art" example, the reference monitor used says 1000 cd/m2. Yes, we get ~4,700 MaxCLL BUT if you look at the whole graph, most of it tops out at around 1,000. So maybe that's closer to what the colorist saw. Because when using per pixel analysis, it was all over the place between 1,000 and 10,000. The colorist may not have noticed those spikes or regarded them as not noticeable if clipped.
 
 ### Chroma siting
 
