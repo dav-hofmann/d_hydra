@@ -90,7 +90,10 @@ def run_main():
 if __name__ == "__main__":
     # Feedback is given right away, as shutting down in-flight work takes a moment
     def on_interrupt(signum, frame):
-        print(_("\n\nAborting..."), flush=True)
+        # A repeated Ctrl+C force-quits. The unbuffered write can't collide with an in-progress print.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        os.write(sys.stdout.fileno(), (_("\n\nAborting...") + "\n").encode(
+            sys.stdout.encoding or 'utf-8', errors='replace'))
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGINT, on_interrupt)
