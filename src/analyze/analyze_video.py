@@ -160,6 +160,8 @@ def analyze_video(v_path, per_second=False, autocrop=False, cm_analyze=None):
     t_step = 1.0 if per_second else float(1 / frame_rate)
 
     max_in_flight = pick_worker_count(width, height)
+    # Leave a bit of headroom. Doesn't really impact performance but leaves the OS more responsive, particularly with cm_analyze.
+    max_in_flight = max_in_flight - 1 if max_in_flight >= 8 else max_in_flight
     # print("Number of threads: " + str(max_in_flight))
 
     print(_(">>> Starting analysis: {}").format(os.path.basename(v_path)))
