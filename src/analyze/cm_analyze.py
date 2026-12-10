@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 
 from i18n.i18n import _
 
@@ -64,12 +65,14 @@ def _deny_network():
                       "Failed to block network access for cm_analyze")
 
 
+@contextmanager
 def block_network(cm_path, startupinfo=None):
-    """Make sure cm_analyze can't access the network, or raise RuntimeError with a message for the user"""
+    """Make sure cm_analyze can't access the network while in this context, or raise RuntimeError with a message for the user"""
     if sys.platform == "linux":
         if platform.machine() not in SECCOMP_ARCHES:
             raise RuntimeError(_("cm_analyze sends unknown data to Dolby, so we block it. But we can only do that on Windows and Linux ({})").format(
                 ", ".join(SECCOMP_ARCHES)))
+        yield
         return
 
     if sys.platform != "win32":
@@ -80,13 +83,23 @@ def block_network(cm_path, startupinfo=None):
     if not ctypes.windll.shell32.IsUserAnAdmin():
         raise RuntimeError(
             _("Please run in an elevated terminal (as administrator), so cm_analyze can be blocked from sending data to Dolby with a firewall rule."))
+
     netsh = ["netsh", "advfirewall", "firewall"]
-    subprocess.run([*netsh, "delete", "rule", f"name={FIREWALL_RULE}"],
-                   capture_output=True, startupinfo=startupinfo)
-    for direction in ("in", "out"):
-        subprocess.run([*netsh, "add", "rule", f"name={FIREWALL_RULE}", f"dir={direction}", "action=block",
-                        f"program={os.path.abspath(cm_path)}", "enable=yes", "profile=any"],
-                       capture_output=True, check=True, startupinfo=startupinfo)
+
+    def delete_rule():
+        subprocess.run([*netsh, "delete", "rule", f"name={FIREWALL_RULE}"],
+                       capture_output=True, startupinfo=startupinfo)
+
+    # Also removes leftovers from a run that was killed before it could clean up
+    delete_rule()
+    try:
+        for direction in ("in", "out"):
+            subprocess.run([*netsh, "add", "rule", f"name={FIREWALL_RULE}", f"dir={direction}", "action=block",
+                            f"program={os.path.abspath(cm_path)}", "enable=yes", "profile=any"],
+                           capture_output=True, check=True, startupinfo=startupinfo)
+        yield
+    finally:
+        delete_rule()
 
 
 def find_cm_analyze():

@@ -4,6 +4,7 @@ import csv
 import argparse
 import shutil
 import signal
+from contextlib import ExitStack
 
 from i18n.i18n import _
 
@@ -69,18 +70,21 @@ def run_main():
     from analyze.media import get_subprocess_options
 
     cm_analyze = None
-    if args.use_cm_analyzer:
-        cm_analyze = find_cm_analyze()
-        if not cm_analyze:
-            sys.exit(
-                _("cm_analyze was not found in PATH, the working directory or the application's directory!"))
-        try:
-            block_network(cm_analyze, get_subprocess_options()[0])
-        except RuntimeError as e:
-            sys.exit(str(e))
+    with ExitStack() as stack:
+        if args.use_cm_analyzer:
+            cm_analyze = find_cm_analyze()
+            if not cm_analyze:
+                sys.exit(
+                    _("cm_analyze was not found in PATH, the working directory or the application's directory!"))
+            try:
+                stack.enter_context(block_network(
+                    cm_analyze, get_subprocess_options()[0]))
+            except RuntimeError as e:
+                sys.exit(str(e))
 
-    results, metadata = analyze_video(
-        v_path, args.per_second, args.autocrop, cm_analyze)
+        # The analysis waits for in-flight cm_analyze processes even when interrupted, so they stay blocked until done
+        results, metadata = analyze_video(
+            v_path, args.per_second, args.autocrop, cm_analyze)
 
     csv_fn = f"{v_path}.{'cm_analyze' if cm_analyze else 'd_hydra'}.csv"
     with open(csv_fn, 'w', newline='') as f:
