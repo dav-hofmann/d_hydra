@@ -20,6 +20,10 @@ ZH = {
         "使用 PATH、工作目录或程序目录中的杜比 cm_analyze 逐帧测量峰值/平均亮度 (MaxCLL/MaxFALL) (速度慢得多)",
     "cm_analyze was not found in PATH, the working directory or the application's directory!":
         "在 PATH、工作目录或程序目录中均未找到 cm_analyze！",
+    "cm_analyze sends unknown data to Dolby, so we block it. But we can only do that on Windows and Linux ({})":
+        "cm_analyze 会向杜比发送未知数据，因此我们会阻止它。但我们只能在 Windows 和 Linux ({}) 上做到这一点",
+    "Please run in an elevated terminal (as administrator), so cm_analyze can be blocked from sending data to Dolby with a firewall rule.":
+        "请在提升权限的终端 (以管理员身份) 中运行，以便通过防火墙规则阻止 cm_analyze 向杜比发送数据。",
     "--plot-size values must be positive": "--plot-size 的值必须为正数",
     "HDR video file, or CSV file with --plot-only": "HDR 视频文件，或配合 --plot-only 使用的 CSV 文件",
     "File not found: {}": "文件不存在: {}",

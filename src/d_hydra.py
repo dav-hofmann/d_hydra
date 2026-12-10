@@ -65,7 +65,8 @@ def run_main():
 
     # No import at the top to keep CLI without analysis snappy
     from analyze.analyze_video import analyze_video
-    from analyze.cm_analyze import find_cm_analyze
+    from analyze.cm_analyze import block_network, find_cm_analyze
+    from analyze.media import get_subprocess_options
 
     cm_analyze = None
     if args.use_cm_analyzer:
@@ -73,6 +74,10 @@ def run_main():
         if not cm_analyze:
             sys.exit(
                 _("cm_analyze was not found in PATH, the working directory or the application's directory!"))
+        try:
+            block_network(cm_analyze, get_subprocess_options()[0])
+        except RuntimeError as e:
+            sys.exit(str(e))
 
     results, metadata = analyze_video(
         v_path, args.per_second, args.autocrop, cm_analyze)
